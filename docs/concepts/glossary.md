@@ -284,8 +284,9 @@ only where the coordinates themselves matter — how distances are computed, or 
 
 ## Worker group { #worker-group }
 
-A set of parallel workers that share their best selection while solving: at regular exchange
-points, every member adopts the group's best-so-far selection. Groups never communicate with each
+A set of parallel workers that share their best selection while solving: at each exchange, which
+comes after a number of iterations that every member reaches, a member adopts the group's best
+selection so far when it beats its own. Groups never communicate with each
 other, so each group explores independently and the best worker over all groups wins. The
 parallel-metaheuristics literature calls this concept an *island*; the documentation and API say
 "worker group" throughout as the more accessible name.

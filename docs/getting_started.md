@@ -311,16 +311,21 @@ solver at least `10 * k` to `100 * k` iterations.
 
 ## Reproducibility
 
-The solver is deterministic for a given seed. Change the seed to get different solutions:
+A solve on an iteration budget is deterministic for a given seed: it returns the same selection
+every time on the same machine and installed versions. On a time budget, how many iterations fit
+depends on the machine's load, so results can differ between runs. Change the seed to get different
+solutions:
 
 ```python
 solver = (
     MaxDivSolverBuilder(problem)
-    .with_preset(seconds(5))
+    .with_preset(iterations(40_000))
     .with_seed(123)
     .build()
 )
 ```
+
+The same holds for a parallel solve; see [Seeds and reproducibility](concepts/parallel_solving.md#seeds-and-reproducibility).
 
 Solving several times with different seeds and keeping the best result is a simple way to improve
 quality; [`ParallelMaxDivSolverBuilder`](concepts/parallel_solving.md) does exactly that, running the seeds at
