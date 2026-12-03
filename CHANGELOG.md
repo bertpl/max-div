@@ -5,22 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
-
-### Added
+## 0.22.0 (2026-12-03)
 
 ### Changed
 - **Breaking:** Remove `executed_by` from `WorkerGroupChange`, and rename its `slot_scores` to `group_best_scores`
 - Make a seeded parallel solve on an iteration budget reproducible, also when its workers cooperate in groups
 - Unify the exchanges within a worker group into 1 synchronized mechanism under iteration and time budgets alike, for ease of maintenance, at the cost of each worker running at the pace of the slowest worker it can share a group with
-
-### Deprecated
-
-### Removed
-
-### Fixed
-
-### Security
 
 ## 0.21.8 (2026-10-16)
 
