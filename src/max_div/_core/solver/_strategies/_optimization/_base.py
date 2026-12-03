@@ -157,7 +157,8 @@ class OptimizationStrategy(StrategyBase, ABC):
 
         # --- main loop --------------------------
         for i_iter in range(n_iters):
-            # computed per iteration, not accumulated, so the fraction does not depend on where a batch starts
+            # the fraction is computed per iteration, not accumulated, so it does not depend on how the step splits its
+            # iterations over calls to this method
             progress_frac = progress.est_fraction_after(i_iter)
 
             # --- update dynamic parameters ------

@@ -406,7 +406,7 @@ def test_progress_update_tqdm():
 
 
 @pytest.mark.parametrize(
-    "iter_count, est_n_iters_remaining, n_iters, expected_fraction",
+    "iter_count, est_n_iters_remaining, n_more_iters, expected_fraction",
     [
         (0, 100, 0, 0.0),
         (30, 70, 10, 0.4),
@@ -415,8 +415,9 @@ def test_progress_update_tqdm():
     ],
 )
 def test_progress_est_fraction_after(
-    iter_count: int, est_n_iters_remaining: int, n_iters: int, expected_fraction: float
+    iter_count: int, est_n_iters_remaining: int, n_more_iters: int, expected_fraction: float
 ):
+    """The fraction is the iterations done plus `n_more_iters` over the estimated total, and 0 when both are 0."""
     # --- arrange ----------------------
     progress = Progress(
         tqdm_n_total=ANY,
@@ -427,7 +428,7 @@ def test_progress_est_fraction_after(
     )
 
     # --- act --------------------------
-    fraction = progress.est_fraction_after(n_iters)
+    fraction = progress.est_fraction_after(n_more_iters)
 
     # --- assert -----------------------
     assert fraction == pytest.approx(expected_fraction)
@@ -435,7 +436,7 @@ def test_progress_est_fraction_after(
 
 @pytest.mark.parametrize("batch_sizes", [[1000], [1, 999], [7, 300, 693], [499, 1, 500]])
 def test_progress_est_fraction_after_independent_of_batches(batch_sizes: list[int]):
-    """Under an iteration budget, every iteration sees exactly its index ÷ the budget, whatever the batch layout."""
+    """Under an iteration budget, each iteration sees its index ÷ the budget, whatever the batch sizes."""
     # --- arrange ----------------------
     n_iters_total = sum(batch_sizes)
     tracker = iterations(n_iters_total).track()

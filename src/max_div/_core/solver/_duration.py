@@ -260,17 +260,15 @@ class Progress:
         # report fractional progress, but limited to tqdm_n_total-1 in case we're not finished yet.
         return max(0, min(self.tqdm_n_total - 1, round(self.fraction * self.tqdm_n_total)))
 
-    def est_fraction_after(self, n_iters: int) -> float:
-        """Return the estimated progress fraction once `n_iters` more iterations are done after this reading.
+    def est_fraction_after(self, n_more_iters: int) -> float:
+        """Return the estimated progress fraction once `n_more_iters` more iterations ran since this progress was read.
 
-        The fraction is the iterations done divided by the estimated total, which is the iterations
-        done plus the estimated remaining ones.  Under an iteration budget that total is the budget,
-        so the fraction is exact and does not depend on when the progress was read.  An iteration
-        sees the fraction of the iterations done before it: the i-th iteration after this reading,
-        counted from 0, sees `est_fraction_after(i)`.
+        Under an iteration budget the estimated total number of iterations is the budget itself, so
+        the fraction is exact and does not depend on when the progress was read.
         """
-        # a finished progress under a time budget may have 0 iterations done and 0 remaining
-        return (self.iter_count + n_iters) / max(1, self.iter_count + self.est_n_iters_remaining)
+        # max(1, ...) avoids dividing by 0: a time budget that runs out before the first iteration leaves 0 iterations
+        # done and 0 remaining
+        return (self.iter_count + n_more_iters) / max(1, self.iter_count + self.est_n_iters_remaining)
 
     @property
     def is_finished(self) -> bool:
