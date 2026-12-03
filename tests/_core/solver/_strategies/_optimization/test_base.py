@@ -4,6 +4,7 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
+from max_div._core.solver._duration import iterations
 from max_div._core.solver._parameters import ParameterSchedule, ParameterValueSource, ease_in, linear
 from max_div._core.solver._parameters.samplers import sampled_interval
 from max_div._core.solver._solver_state import SolverState
@@ -97,8 +98,7 @@ def test_optimization_strategy_dynamic_params_without():
     _ = strategy.perform_n_iterations(
         state=solver_state,
         n_iters=3,
-        current_progress_frac=0.0,
-        progress_frac_per_iter=0.5,
+        progress=iterations(3).track().get_progress(),
     )
 
     # --- assert -----------------------
@@ -123,8 +123,7 @@ def test_optimization_strategy_dynamic_params_scheduled(param_b_scheduled: bool)
     _ = strategy.perform_n_iterations(
         state=solver_state,
         n_iters=3,
-        current_progress_frac=0.0,
-        progress_frac_per_iter=0.5,
+        progress=iterations(3).track().get_progress(),
     )
 
     # --- assert -----------------------
@@ -132,9 +131,9 @@ def test_optimization_strategy_dynamic_params_scheduled(param_b_scheduled: bool)
     assert strategy.has_dynamic_params
     assert not strategy.has_sampled_params
 
-    assert np.allclose(strategy.observed_a_values, [1.0, 1.5, 2.0])
+    assert np.allclose(strategy.observed_a_values, [1.0, 4 / 3, 5 / 3])
     if param_b_scheduled:
-        assert np.allclose(strategy.observed_b_values, [3.0, 2.5, 1.0])
+        assert np.allclose(strategy.observed_b_values, [ease_in(3.0, 1.0).get_value(f) for f in [0.0, 1 / 3, 2 / 3]])
     else:
         assert strategy.observed_b_values == [0.9, 0.9, 0.9]
 
@@ -168,8 +167,7 @@ def test_optimization_strategy_dynamic_params_sampled(param_b_sampled: bool):
     _ = strategy.perform_n_iterations(
         state=solver_state,
         n_iters=10,
-        current_progress_frac=0.0,
-        progress_frac_per_iter=0.1,
+        progress=iterations(10).track().get_progress(),
     )
 
     # --- assert 2 ---------------------
