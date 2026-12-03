@@ -11,16 +11,17 @@ from max_div._core.solver._builders._parallel import _resolve_group_sizes
 from max_div._core.solver._duration import iterations, seconds
 from max_div._core.solver._parallel import (
     DEFAULT_GROUP_MERGE_RATE,
+    FixedExchangeIntervalRule,
     FixedGroupCount,
     ParallelMaxDivSolution,
     PowerLawGroupMerge,
+    SpeedAdaptiveExchangeIntervalRule,
     WorkerConfig,
     default_group_count,
     default_worker_count,
 )
 from max_div._core.solver._presets import SolverPreset
 from max_div._core.solver._progress_reporting import Verbosity
-from max_div._core.solver._solver_step import COOPERATIVE_BATCH_SECONDS, REPORTING_BATCH_SECONDS
 from max_div._core.solver._strategies import InitializationStrategy
 from max_div._core.solver._strategies._initialization._init_given_selection import InitGivenSelection
 
@@ -304,7 +305,7 @@ def test_a_nested_sequence_fixes_grouping_and_configurations():
     solver = ParallelMaxDivSolverBuilder(_problem()).with_custom_worker_groups(_BUDGET, groups).build()
 
     # --- assert -----------------------
-    assert solver._group_sizes == [2, 1]
+    assert solver._worker_grouping.initial_assignment == [0, 0, 1]
     assert [worker.preset for worker in solver._worker_configs] == [
         SolverPreset.SMART,
         SolverPreset.THOROUGH,
@@ -322,17 +323,17 @@ def test_a_cooperative_group_solves():
     assert len(solution.workers) == 2
 
 
-def test_cooperative_workers_batch_at_the_cooperative_interval():
-    """Workers in groups of two or more carry the tighter batch interval; lone workers keep the default."""
+@pytest.mark.parametrize(
+    "budget, expected_rule_type",
+    [(iterations(200), FixedExchangeIntervalRule), (seconds(10.0), SpeedAdaptiveExchangeIntervalRule)],
+)
+def test_the_exchange_interval_rule_follows_the_budget_type(budget, expected_rule_type):
+    """An iteration budget gets the fixed interval rule, a time budget the speed-adaptive one."""
     # --- arrange / act ----------------
-    solver = ParallelMaxDivSolverBuilder(_problem()).with_custom_worker_groups(_BUDGET, 3, n_groups=2).build()
+    solver = ParallelMaxDivSolverBuilder(_problem()).with_custom_worker_groups(budget, 3, n_groups=2).build()
 
     # --- assert -----------------------
-    assert [config.batch_seconds for config in solver._solver_configs] == [
-        COOPERATIVE_BATCH_SECONDS,
-        COOPERATIVE_BATCH_SECONDS,
-        REPORTING_BATCH_SECONDS,
-    ]
+    assert isinstance(solver._exchange_interval_rule, expected_rule_type)
 
 
 # ==================================================================================================
@@ -345,9 +346,9 @@ def test_with_workers_uses_dynamic_grouping_for_any_budget_kind(budget):
     solver = ParallelMaxDivSolverBuilder(_problem()).with_workers(budget, 8).build()
 
     # --- assert -----------------------
-    assert isinstance(solver._merge_schedule, PowerLawGroupMerge)
-    assert solver._group_sizes == [1] * 8
-    assert all(config.batch_seconds == COOPERATIVE_BATCH_SECONDS for config in solver._solver_configs)
+    (exchange_partition,) = solver._worker_grouping.partitions
+    assert isinstance(exchange_partition.merge_schedule, PowerLawGroupMerge)
+    assert solver._worker_grouping.initial_assignment == list(range(8))
 
 
 @pytest.mark.parametrize("group_merge_rate", [None, 3.0])
@@ -362,7 +363,7 @@ def test_with_workers_builds_a_power_law_schedule_at_the_given_rate(group_merge_
     expected = PowerLawGroupMerge(4, group_merge_rate if group_merge_rate is not None else DEFAULT_GROUP_MERGE_RATE)
 
     # --- act --------------------------
-    schedule = builder.build()._merge_schedule
+    schedule = builder.build()._worker_grouping.partitions[0].merge_schedule
 
     # --- assert -----------------------
     assert [schedule.group_count(f / 10) for f in range(11)] == [expected.group_count(f / 10) for f in range(11)]
@@ -390,7 +391,10 @@ def test_custom_worker_groups_are_fixed(workers):
     solver = ParallelMaxDivSolverBuilder(_problem()).with_custom_worker_groups(seconds(10.0), workers).build()
 
     # --- assert -----------------------
-    assert isinstance(solver._merge_schedule, FixedGroupCount)
+    assert all(
+        isinstance(exchange_partition.merge_schedule, FixedGroupCount)
+        for exchange_partition in solver._worker_grouping.partitions
+    )
 
 
 def test_custom_worker_groups_default_to_groups_of_about_four():
@@ -399,12 +403,12 @@ def test_custom_worker_groups_default_to_groups_of_about_four():
     solver = ParallelMaxDivSolverBuilder(_problem()).with_custom_worker_groups(seconds(10.0), 8).build()
 
     # --- assert -----------------------
-    assert solver._group_sizes == [4, 4]
+    assert solver._worker_grouping.initial_assignment == [0, 0, 0, 0, 1, 1, 1, 1]
 
 
 # A worker's first iteration loads the numba functions from the disk cache, which takes up to about 0.2 s on a
-# slow CI runner and counts against the time budget. A worker merges groups only at the start of a later batch, so
-# the time budget leaves room for batches after that first iteration.
+# slow CI runner and counts against the time budget. Groups merge only at a later exchange, so the time budget
+# leaves room for exchanges after that first iteration.
 @pytest.mark.parametrize("budget", [seconds(1.0), iterations(200)])
 def test_a_dynamic_solve_returns_a_valid_solution_and_records_its_dissolutions(budget):
     """A dynamic solve produces an ordinary solution that carries the schedule's changes."""
@@ -423,8 +427,43 @@ def test_a_dynamic_solve_returns_a_valid_solution_and_records_its_dissolutions(b
     assert 0.0 <= change.elapsed.t_elapsed_sec <= solution.duration.t_elapsed_sec
 
 
+def _record_of(solution: ParallelMaxDivSolution) -> dict:
+    """Return what a seeded parallel solve must repeat: the selection, each worker's result, and the group changes."""
+    return {
+        "i_selected": sorted(solution.i_selected.tolist()),
+        "workers": [(w.worker_index, w.score, w.elapsed.n_iterations) for w in solution.workers],
+        "group_changes": [
+            (c.dissolved_group, c.n_alive_groups_after, c.reassignments, c.elapsed.n_iterations)
+            for c in solution.worker_group_changes
+        ],
+    }
+
+
+# 6 workers on CI runners with fewer cores share cores, so the workers' timing varies; the results must not.
+@pytest.mark.filterwarnings("ignore::max_div._core._warnings.ParallelSolvingWarning")
+@pytest.mark.parametrize(
+    "configure_workers",
+    [
+        lambda builder: builder.with_workers(iterations(300), 6),
+        lambda builder: builder.with_custom_worker_groups(iterations(300), 6, n_groups=2),
+    ],
+    ids=["dynamic", "fixed"],
+)
+def test_a_seeded_solve_on_an_iteration_budget_repeats_exactly(configure_workers):
+    """Two solves from 1 seed agree on the selection, every worker's score and iterations, and the group changes."""
+    # --- arrange ----------------------
+    builder = configure_workers(ParallelMaxDivSolverBuilder(_problem()).with_seed(11))
+
+    # --- act --------------------------
+    first = builder.build().solve(verbosity=Verbosity.SILENT)
+    second = builder.build().solve(verbosity=Verbosity.SILENT)
+
+    # --- assert -----------------------
+    assert _record_of(first) == _record_of(second)
+
+
 def test_a_budget_spent_during_setup_leaves_the_grouping_untouched():
-    """With no optimization batches, no worker ever runs the schedule, so no dissolution fires."""
+    """With no optimization batches, the only exchange finds the budget spent, so no dissolution fires."""
     # --- arrange ----------------------
     solver = (
         ParallelMaxDivSolverBuilder(_problem())

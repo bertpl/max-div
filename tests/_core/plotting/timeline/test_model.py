@@ -150,12 +150,11 @@ def _checkpoint(t: float, worker: int, diversity: float) -> ScoreCheckpoint:
 def _solution() -> ParallelMaxDivSolution:
     """Return a fabricated three-worker solution: group 1 dissolves into group 0 at t=5."""
     change = WorkerGroupChange(
-        executed_by=0,
         elapsed=Elapsed(t_elapsed_sec=5.0, n_iterations=50),
         progress_fraction=0.5,
         dissolved_group=1,
         n_alive_groups_after=1,
-        slot_scores={},
+        group_best_scores={},
         reassignments={2: 0},
     )
     # the solve runs on past the t=5 merge to t=10, so the merged worker holds its new band for real time

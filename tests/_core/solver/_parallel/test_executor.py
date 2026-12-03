@@ -1,4 +1,3 @@
-import multiprocessing
 import queue
 from dataclasses import dataclass
 
@@ -10,27 +9,31 @@ from max_div._core.problem import MaxDivProblem
 from max_div._core.solver._builders import MaxDivSolverBuilder
 from max_div._core.solver._duration import iterations
 from max_div._core.solver._parallel import (
-    FixedGroupCount,
-    WorkerGroupState,
+    ExchangeIntervalRule,
+    WorkerCoordinator,
+    WorkerGrouping,
     WorkerResult,
     run_workers,
 )
-from max_div._core.solver._parallel._executor import _drain, _notice_dead_workers, solve_in_worker
+from max_div._core.solver._parallel._executor import _drain, _WorkerReports, solve_in_worker
 from max_div._core.solver._parallel._progress_view import ParallelProgressView
 from max_div._core.solver._presets import SolverPreset
 from max_div._core.solver._progress_reporting import ProgressReporter, SnapshotRequirements, Verbosity
 
 
-def _independent_coordinators(config, n: int):
-    """Return n coordinators over a fixed grouping of singleton groups — fully independent workers."""
-    state = WorkerGroupState(
-        multiprocessing.get_context("spawn"),
-        group_sizes=[1] * n,
+def _coordinators(config, group_sizes: list[int]) -> list[WorkerCoordinator]:
+    """Return 1 coordinator per worker of a fixed grouping with the given group sizes."""
+    return WorkerCoordinator.for_each_worker(
+        WorkerGrouping.fixed(group_sizes),
+        ExchangeIntervalRule.for_budget(iterations(50)),
         k=config.k,
         score_length=2 + len(config.diversity_objectives),
-        schedule=FixedGroupCount(n),
     )
-    return [state.coordinator_for(index) for index in range(n)]
+
+
+def _independent_coordinators(config, n: int) -> list[WorkerCoordinator]:
+    """Return n coordinators over a fixed grouping of singleton groups — fully independent workers."""
+    return _coordinators(config, [1] * n)
 
 
 _SEEDS = (11, 22, 33)
@@ -130,29 +133,21 @@ def test_one_coordinator_per_worker_is_required():
 
 
 def test_a_group_of_cooperative_workers_solves_and_exchanges():
-    """Spawned workers sharing one exchange slot all report results, and the slot was published to."""
+    """Spawned workers of 1 group exchange at every interval, and each reports a full selection."""
     # --- arrange ----------------------
     builder = _builder()
     distance_storage_plan, config = builder.prepare_storage_and_config()
-    group_state = WorkerGroupState(
-        multiprocessing.get_context("spawn"),
-        group_sizes=[len(_SEEDS)],
-        k=config.k,
-        score_length=2 + len(config.diversity_objectives),
-        schedule=FixedGroupCount(1),
-    )
-    coordinators = [group_state.coordinator_for(index) for index in range(len(_SEEDS))]
 
     # --- act --------------------------
     with SharedMemoryDataMatrixPublisher(distance_storage_plan.data_matrix_producers) as published_matrix_records:
-        results, _failures = run_workers(
-            [config.with_seed(seed) for seed in _SEEDS], published_matrix_records, coordinators
+        results, failures = run_workers(
+            [config.with_seed(seed) for seed in _SEEDS], published_matrix_records, _coordinators(config, [3])
         )
 
     # --- assert -----------------------
+    assert failures == []
     assert len(results) == len(_SEEDS)
     assert all(result.i_selected.size == builder._k for result in results)
-    assert group_state._slots[0].written  # at least the first boundary reached published into the empty slot
 
 
 def test_parallel_solve_renders_coherent_progress(capsys):
@@ -234,52 +229,40 @@ def test_drain_collects_in_flight_results_of_dead_workers():
     # --- arrange ----------------------
     builder = _builder()
     distance_storage_plan, config = builder.prepare_storage_and_config()
+    coordinators = _independent_coordinators(config, 2)
     messages = queue.Queue()
     with SharedMemoryDataMatrixPublisher(distance_storage_plan.data_matrix_producers) as published_matrix_records:
-        solve_in_worker(
-            0,
-            config.with_seed(1),
-            published_matrix_records,
-            _independent_coordinators(config, 1)[0],
-            messages,
-            None,
-        )
+        solve_in_worker(0, config.with_seed(1), published_matrix_records, coordinators[0], messages, None)
     workers = [_StubWorker(alive=False), _StubWorker(alive=False)]  # worker 1 died without reporting
+    reports = _WorkerReports([coordinator.snapshot_exchanger for coordinator in coordinators], view=None)
 
     # --- act --------------------------
-    collected, _failures = _drain(messages, workers, view=None)
+    _drain(messages, workers, reports)
 
     # --- assert -----------------------
-    assert [result.worker_index for result in collected] == [0]
+    assert [result.worker_index for result in reports.collected] == [0]
+    assert reports.lost_workers == {1}
 
 
-def test_dead_workers_are_reported_to_the_view_once():
-    """A worker that stopped without a result is reported dead to the view, exactly once."""
+@pytest.mark.parametrize("has_view", [True, False])
+def test_a_dead_worker_is_marked_lost_once_and_its_barrier_broken(has_view: bool):
+    """A worker that stopped without a result is lost: the view hears of it once, and its partition's barrier breaks."""
     # --- arrange ----------------------
-    reporter = ProgressReporter.from_verbosity(Verbosity.TABULAR, worker_columns=True)
-    view = ParallelProgressView(reporter, n_workers=2)
+    _, config = _builder().prepare_storage_and_config()
+    coordinators = _coordinators(config, [2])
+    view = None
+    if has_view:
+        view = ParallelProgressView(ProgressReporter.from_verbosity(Verbosity.TABULAR, worker_columns=True), 2)
+    reports = _WorkerReports([coordinator.snapshot_exchanger for coordinator in coordinators], view)
     workers = [_StubWorker(alive=True), _StubWorker(alive=False)]
-    reported_dead: set[int] = set()
 
     # --- act --------------------------
-    _notice_dead_workers(workers, [], reported_dead, view)
-    _notice_dead_workers(workers, [], reported_dead, view)
+    reports.notice_dead_workers(workers)
+    reports.notice_dead_workers(workers)
 
     # --- assert -----------------------
-    assert reported_dead == {1}
-
-
-def test_dead_workers_are_recorded_without_a_view():
-    """A solve that renders nothing still records which workers stopped without a result."""
-    # --- arrange ----------------------
-    workers = [_StubWorker(alive=False), _StubWorker(alive=True)]
-    reported_dead: set[int] = set()
-
-    # --- act --------------------------
-    _notice_dead_workers(workers, [], reported_dead, view=None)
-
-    # --- assert -----------------------
-    assert reported_dead == {0}
+    assert reports.lost_workers == {1}
+    assert coordinators[0].snapshot_exchanger._barrier.broken  # the surviving worker no longer waits for it
 
 
 @dataclass(frozen=True)
@@ -292,8 +275,13 @@ class _FailingConfig:
         raise RuntimeError("boom: deliberately failing worker")
 
 
-def test_a_failing_worker_is_reported_with_its_traceback():
-    """A worker whose solve raises reports a WorkerFailure carrying the traceback; the rest still report results."""
+@pytest.mark.parametrize("group_sizes", [[1, 1, 1], [3]], ids=["independent", "1-group"])
+def test_a_failing_worker_is_reported_with_its_traceback(group_sizes: list[int]):
+    """A worker whose solve raises reports a WorkerFailure carrying the traceback; the rest still report results.
+
+    In a group, the other workers would wait for the failed one at every exchange; its broken barrier lets them
+    finish their budget without exchanging.
+    """
     # --- arrange ----------------------
     builder = _builder()
     distance_storage_plan, config = builder.prepare_storage_and_config()
@@ -301,9 +289,7 @@ def test_a_failing_worker_is_reported_with_its_traceback():
 
     # --- act --------------------------
     with SharedMemoryDataMatrixPublisher(distance_storage_plan.data_matrix_producers) as published_matrix_records:
-        results, failures = run_workers(
-            configs, published_matrix_records, _independent_coordinators(config, len(configs))
-        )
+        results, failures = run_workers(configs, published_matrix_records, _coordinators(config, group_sizes))
 
     # --- assert -----------------------
     assert [result.worker_index for result in results] == [0, 2]

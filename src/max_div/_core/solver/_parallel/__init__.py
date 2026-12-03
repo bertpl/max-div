@@ -12,7 +12,6 @@ from ._exchange_interval_rule import (
     FixedExchangeIntervalRule,
     SpeedAdaptiveExchangeIntervalRule,
 )
-from ._exchange_slot import GroupExchangeSlot
 from ._executor import run_workers, solve_in_worker
 from ._merge_schedule import (
     DEFAULT_GROUP_MERGE_RATE,
@@ -30,7 +29,6 @@ from ._worker_config import WorkerConfig
 from ._worker_group_change import WorkerGroupChange
 from ._worker_group_tracker import WorkerGroupTracker
 from ._worker_grouping import ExchangePartition, WorkerGrouping
-from ._worker_groups import WorkerGroupCoordinator, WorkerGroupState
 from ._worker_snapshot import WorkerSnapshot
 
 __all__ = [
@@ -41,7 +39,6 @@ __all__ = [
     "ExchangePartition",
     "FixedExchangeIntervalRule",
     "FixedGroupCount",
-    "GroupExchangeSlot",
     "GroupMergeSchedule",
     "ParallelMaxDivSolution",
     "ParallelMaxDivSolver",
@@ -52,8 +49,6 @@ __all__ = [
     "WorkerConfig",
     "WorkerCoordinator",
     "WorkerGroupChange",
-    "WorkerGroupCoordinator",
-    "WorkerGroupState",
     "WorkerGroupTracker",
     "WorkerGrouping",
     "WorkerResult",

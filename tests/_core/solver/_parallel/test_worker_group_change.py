@@ -8,12 +8,11 @@ def test_a_shifted_change_moves_only_its_elapsed():
     """Shifting adds the offset's time and iterations to `elapsed` and leaves every other field as it was."""
     # --- arrange ----------------------
     change = WorkerGroupChange(
-        executed_by=1,
         elapsed=Elapsed(t_elapsed_sec=0.5, n_iterations=40),
         progress_fraction=0.3,
         dissolved_group=0,
         n_alive_groups_after=1,
-        slot_scores={0: (1.0, 1.0, 0.2), 1: (1.0, 1.0, 0.4)},
+        group_best_scores={0: (1.0, 1.0, 0.2), 1: (1.0, 1.0, 0.4)},
         reassignments={0: 1},
     )
 

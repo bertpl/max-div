@@ -17,7 +17,7 @@ from ._score_checkpoint import ScoreCheckpoint
 from ._solution import MaxDivSolution
 from ._solve_timeline import SolveTimeline
 from ._solver_state import SolverState
-from ._solver_step import REPORTING_BATCH_SECONDS, SolverStep, SolverStepResult
+from ._solver_step import SolverStep, SolverStepResult
 from ._step_identity import SolverStepIdentity
 
 # The solver state initialization is reported and recorded as step 0 under this name.
@@ -48,7 +48,6 @@ class MaxDivSolver:
         seed: int = 42,
         constraint_penalty: ConstraintPenalty = ConstraintPenalty.LINEAR,
         distance_storage: DistanceStorageTypes = DistanceStorageTypes(),  # noqa: B008 -- frozen, safe as a default
-        batch_seconds: float = REPORTING_BATCH_SECONDS,
         e2e_budget: E2eBudget | None = None,
         intermediate_selections_enabled: bool = False,
     ) -> None:
@@ -69,7 +68,6 @@ class MaxDivSolver:
             seed: (int) Random seed for the solver.
             constraint_penalty: (ConstraintPenalty) How constraint violations are penalized (default: LINEAR).
             distance_storage: (DistanceStorageTypes) Each store's label and its resolved storage type.
-            batch_seconds: (float) Targeted wall-clock size of one optimization batch.
             e2e_budget: (E2eBudget | None) Wall-clock budget for the whole solve — distance
                 computation and initialization included; each optimization step receives whatever
                 remains.
@@ -90,7 +88,6 @@ class MaxDivSolver:
         self._solver_steps = solver_steps
         self._seed = seed
         self._constraint_penalty = constraint_penalty
-        self._batch_seconds = batch_seconds
         self._e2e_budget = e2e_budget
         self._intermediate_selections_enabled = intermediate_selections_enabled
 
@@ -109,7 +106,8 @@ class MaxDivSolver:
         Args:
             verbosity: (int | Verbosity) The verbosity level, as a `Verbosity` member or its
                 plain integer value; see `Verbosity` for the levels.
-            coordinator: a `WorkerCoordinator` the solver calls at each batch boundary.
+            coordinator: the `WorkerCoordinator` of a parallel worker, which the optimization steps
+                exchange through; `None` for a single solve.
             progress_reporter: a ready-made reporter to report into, overriding `verbosity`; this
                 is how a parallel worker reports to its parent process.
 
@@ -184,7 +182,6 @@ class MaxDivSolver:
                     step_identity,
                     progress_reporter,
                     coordinator,
-                    self._batch_seconds,
                     elapsed_before_step=elapsed_before_step,
                     intermediate_selections_enabled=self._intermediate_selections_enabled,
                 )

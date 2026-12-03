@@ -17,12 +17,8 @@ from ._strategies._base import StrategyBase
 if TYPE_CHECKING:
     from ._parallel import WorkerCoordinator
 
-# A caller passes one of these wall-clock targets into `run` as the size of one optimization
-# batch.  The default is sized so progress reports can fire ~2x per second; the cooperative value
-# gives a group's workers faster exchanges of their shared best, and must stay below the default, or it
-# would coarsen reporting instead of tightening exchanges.
+# The wall-clock size of one optimization batch, at most: progress reports fire about twice per second.
 REPORTING_BATCH_SECONDS = 0.5
-COOPERATIVE_BATCH_SECONDS = 0.05
 
 
 # ==================================================================================================
@@ -68,7 +64,6 @@ class SolverStep[S: StrategyBase](ABC):
         step_identity: SolverStepIdentity,
         progress_reporter: ProgressReporter | None = None,
         coordinator: "WorkerCoordinator | None" = None,
-        batch_seconds: float = REPORTING_BATCH_SECONDS,
         elapsed_before_step: Elapsed = Elapsed(t_elapsed_sec=0.0, n_iterations=0),  # noqa: B008 -- immutable value
         intermediate_selections_enabled: bool = False,
     ) -> SolverStepResult:
@@ -79,10 +74,9 @@ class SolverStep[S: StrategyBase](ABC):
             step_identity: which step of the solve this run is; every checkpoint the step records
                 carries it.
             progress_reporter: receives progress updates during the run; `None` disables reporting.
-            coordinator: a `WorkerCoordinator` this step calls at each batch boundary; a step that
-                runs as a single batch ignores it.
-            batch_seconds: targeted wall-clock size of one batch.  Like `coordinator`, it is
-                ignored by steps that run as a single batch.
+            coordinator: the `WorkerCoordinator` of a parallel worker, which limits each batch,
+                exchanges after it, and decides when the step ends; a step that runs as a single
+                batch only tags its checkpoints with it.
             elapsed_before_step: what the solve had spent before this step started, so the step
                 can tell the coordinator where it is on the solve-wide axis; its own checkpoints
                 count from the step's start, and the solver shifts them afterwards.
@@ -116,7 +110,6 @@ class InitializationStep(SolverStep[InitializationStrategy]):
         step_identity: SolverStepIdentity,
         progress_reporter: ProgressReporter | None = None,
         coordinator: "WorkerCoordinator | None" = None,
-        batch_seconds: float = REPORTING_BATCH_SECONDS,
         elapsed_before_step: Elapsed = Elapsed(t_elapsed_sec=0.0, n_iterations=0),  # noqa: B008 -- immutable value
         intermediate_selections_enabled: bool = False,
     ) -> SolverStepResult:
@@ -206,19 +199,27 @@ class OptimizationStep(SolverStep[OptimizationStrategy]):
         step_identity: SolverStepIdentity,
         progress_reporter: ProgressReporter | None = None,
         coordinator: "WorkerCoordinator | None" = None,
-        batch_seconds: float = REPORTING_BATCH_SECONDS,
         elapsed_before_step: Elapsed = Elapsed(t_elapsed_sec=0.0, n_iterations=0),  # noqa: B008 -- immutable value
         intermediate_selections_enabled: bool = False,
     ) -> SolverStepResult:
         """Iteratively improve the selection until the step's effective duration is spent.
 
+        Each pass of the main loop runs 1 batch of iterations: the batch ends at the next progress
+        report, the next checkpoint, half of the remaining iterations or, with a coordinator, the
+        next exchange, whichever comes first. A single solve ends when its own duration is spent; a
+        parallel worker ends when its coordinator reports that the solve is over (see
+        `WorkerCoordinator`).
+
         A step whose effective duration is already gone (see `_effective_duration`) is skipped,
-        leaving the selection the earlier steps built.
+        leaving the selection the earlier steps built; a parallel worker still goes to 1 exchange
+        then, which ends the solve for its exchange partition.
         """
         # --- init -------------------------------
         progress_reporter = progress_reporter or SilentProgressReporter()
         duration = self._effective_duration()
         if duration is None:
+            if coordinator is not None:
+                coordinator.after_batch(state, 1.0, 0, elapsed_before_step)
             progress_reporter.solver_step_finished(None, state)
             return SolverStepResult(
                 score_checkpoints=[
@@ -236,7 +237,8 @@ class OptimizationStep(SolverStep[OptimizationStrategy]):
         next_checkpoint_iter_count = 1
 
         # --- main loop --------------------------
-        while not (progress := tracker.get_progress()).is_finished:
+        progress = tracker.get_progress()
+        while not self._is_step_over(progress, coordinator):
             # --- update progress ----------------
             progress_reporter.update(
                 progress,
@@ -246,15 +248,18 @@ class OptimizationStep(SolverStep[OptimizationStrategy]):
             )
 
             # --- do n iterations ----------------
-            n_iters = self._determine_n_iterations(progress, next_checkpoint_iter_count, batch_seconds)
+            n_iters = self._determine_n_iterations(progress, next_checkpoint_iter_count, coordinator)
             self._strategy.perform_n_iterations(state=state, n_iters=n_iters, progress=progress)
 
             # --- report progress to tracker -----
             tracker.report_iterations_done(n_iters)
+            progress = tracker.get_progress()
 
-            # --- batch boundary -----------------
+            # --- exchange if due ----------------
             if coordinator is not None:
-                coordinator.at_batch_boundary(state, progress.fraction, elapsed_before_step + tracker.elapsed())
+                coordinator.after_batch(
+                    state, progress.fraction, progress.iter_count, elapsed_before_step + tracker.elapsed()
+                )
 
             # --- create checkpoint if needed ----
             if tracker.iter_count() >= next_checkpoint_iter_count:
@@ -299,26 +304,31 @@ class OptimizationStep(SolverStep[OptimizationStrategy]):
         return SolverStepResult(score_checkpoints=score_checkpoints)
 
     @staticmethod
-    def _determine_n_iterations(progress: Progress, next_checkpoint_iter_count: int, batch_seconds: float) -> int:
-        """Determine number of iterations to execute in the next inner loop.
+    def _is_step_over(progress: Progress, coordinator: "WorkerCoordinator | None") -> bool:
+        """Return whether the step ends: when its own duration is spent, or when a coordinator says so."""
+        if coordinator is None:
+            return progress.is_finished
+        else:
+            return coordinator.is_solve_over
 
-        We take into account:
-          - estimated total number of iterations left in tracked duration
-          - batch_seconds: the targeted wall-clock size of one batch
-          - next_checkpoint_iter_count: this is the # of iterations at which we want to keep track
-                                                                                  of the score we're optimizing.
+    @staticmethod
+    def _determine_n_iterations(
+        progress: Progress, next_checkpoint_iter_count: int, coordinator: "WorkerCoordinator | None"
+    ) -> int:
+        """Return the number of iterations of the next batch, at least 1.
+
+        The batch ends at the first of these, counted from the progress read before it:
+
+        - the next progress report, `REPORTING_BATCH_SECONDS` away at the estimated speed;
+        - the next checkpoint, at `next_checkpoint_iter_count` iterations;
+        - half of the estimated remaining iterations;
+        - with a coordinator, the next exchange.
         """
-        iters_until_next_progress_report = int(batch_seconds * progress.est_iters_per_second)
-        iters_until_next_checkpoint = next_checkpoint_iter_count - progress.iter_count
-        half_iters_until_finished = progress.est_n_iters_remaining // 2  # iters to move 50% closer to being finished
-
-        return max(
-            1,  # never less than 1 iteration
-            min(
-                [
-                    iters_until_next_progress_report,
-                    iters_until_next_checkpoint,
-                    half_iters_until_finished,
-                ]
-            ),
-        )
+        limits = [
+            int(REPORTING_BATCH_SECONDS * progress.est_iters_per_second),
+            next_checkpoint_iter_count - progress.iter_count,
+            progress.est_n_iters_remaining // 2,
+        ]
+        if coordinator is not None:
+            limits.append(coordinator.iters_until_exchange(progress.iter_count))
+        return max(1, min(limits))

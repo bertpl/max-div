@@ -30,6 +30,7 @@ from ._coordinator import WorkerCoordinator
 from ._progress_channel import ForwardingProgressReporter
 from ._progress_view import ParallelProgressView
 from ._result import WorkerFailure, WorkerResult
+from ._snapshot_exchanger import SnapshotExchanger
 
 # The drain loop wakes this often to re-check liveness while the queue is empty.  Messages that
 # arrive are handled at once; this only bounds the wait after the last worker dies before that is
@@ -59,7 +60,7 @@ def run_workers(
         published_matrix_records: the records of the data matrices that this process published in
             shared memory; every worker builds its distance stores over them.
         coordinators: one coordinator per worker, in worker order; `_coordinator` documents
-            the topology this list wires up.
+            what a coordinator carries between the workers.
         progress_reporter: renders the workers' combined progress from this (parent) process; a
             reporter that renders nothing — or `None` — turns all forwarding off.
 
@@ -67,7 +68,8 @@ def run_workers(
         `(results, failures)`, each in worker order, not arrival order, so the caller sees the
         same lists whichever worker happens to finish first.  A worker whose solve raises
         reports a `WorkerFailure`; one that dies without reporting anything (a hard kill)
-        appears in neither list.
+        appears in neither list. Either way the barrier of its exchange partition is broken,
+        so the other workers of that partition finish their budget without exchanging.
 
     Raises:
         ValueError: If the coordinator count does not match the worker count.
@@ -76,6 +78,7 @@ def run_workers(
         raise ValueError(f"Expected one coordinator per worker: got {len(coordinators)} for {len(configs)} workers.")
     requirements = progress_reporter.snapshot_requirements if (progress_reporter is not None) else None
     view = ParallelProgressView(progress_reporter, len(configs)) if (requirements is not None) else None  # ty: ignore[invalid-argument-type]  # requirements imply a reporter
+    reports = _WorkerReports([coordinator.snapshot_exchanger for coordinator in coordinators], view)
 
     context = multiprocessing.get_context("spawn")
     messages: Queue = context.Queue()
@@ -92,14 +95,14 @@ def run_workers(
     for worker in workers:
         worker.start()
     try:
-        collected, failures = _drain(messages, workers, view)
+        _drain(messages, workers, reports)
         if view is not None:
             view.finish()
     finally:
         _shut_down(workers)
     return (
-        sorted(collected, key=lambda result: result.worker_index),
-        sorted(failures, key=lambda failure: failure.worker_index),
+        sorted(reports.collected, key=lambda result: result.worker_index),
+        sorted(reports.failures, key=lambda failure: failure.worker_index),
     )
 
 
@@ -142,74 +145,20 @@ def solve_in_worker(
         messages.put(WorkerFailure(worker_index=worker_index, error=repr(exc), traceback_text=traceback.format_exc()))
 
 
-def _drain(
-    messages: Queue, workers: Sequence[BaseProcess], view: ParallelProgressView | None
-) -> tuple[list[WorkerResult], list[WorkerFailure]]:
+def _drain(messages: Queue, workers: Sequence[BaseProcess], reports: "_WorkerReports") -> None:
     """Handle messages until every worker has reported (a result or a failure) or none is left alive."""
-    collected: list[WorkerResult] = []
-    failures: list[WorkerFailure] = []
-    reported_dead: set[int] = set()
-    while len(collected) + len(failures) < len(workers):
+    while not reports.has_every_worker_reported(len(workers)):
         try:
-            _handle(messages.get(timeout=_POLL_SECONDS), collected, failures, reported_dead, view)
+            reports.handle(messages.get(timeout=_POLL_SECONDS))
         except queue_module.Empty:
-            _notice_dead_workers(workers, collected, reported_dead, view)
+            reports.notice_dead_workers(workers)
             if not any(worker.is_alive() for worker in workers):
                 # one last look: a worker can exit with messages still in flight through the queue
-                _drain_remaining(messages, collected, failures, reported_dead, view)
+                _drain_remaining(messages, reports)
                 break
-    return collected, failures
 
 
-def _handle(
-    message: "ProgressSnapshot | WorkerResult | WorkerFailure",
-    collected: list[WorkerResult],
-    failures: list[WorkerFailure],
-    reported_dead: set[int],
-    view: ParallelProgressView | None,
-) -> None:
-    """Fold one message into the results (a result), the failures, or the rendered view (a snapshot)."""
-    if isinstance(message, WorkerResult):
-        collected.append(message)
-        if view is not None:
-            view.on_worker_finished(message)
-    elif isinstance(message, WorkerFailure):
-        failures.append(message)
-        # mark the worker dead in the view now, and in `reported_dead` so the liveness poll
-        # does not report it a second time once the process actually exits
-        if message.worker_index not in reported_dead:
-            reported_dead.add(message.worker_index)
-            if view is not None:
-                view.on_worker_died(message.worker_index)
-    elif view is not None:
-        view.on_snapshot(message)
-
-
-def _notice_dead_workers(
-    workers: Sequence[BaseProcess],
-    collected: list[WorkerResult],
-    reported_dead: set[int],
-    view: ParallelProgressView | None,
-) -> None:
-    """Record the workers that stopped without reporting, and tell the view, so the view advances without them.
-
-    Runs with or without a view, so a solve that renders nothing still learns which workers died.
-    """
-    indices_with_result = {result.worker_index for result in collected}
-    for index, worker in enumerate(workers):
-        if (not worker.is_alive()) and (index not in indices_with_result) and (index not in reported_dead):
-            reported_dead.add(index)
-            if view is not None:
-                view.on_worker_died(index)
-
-
-def _drain_remaining(
-    messages: Queue,
-    collected: list[WorkerResult],
-    failures: list[WorkerFailure],
-    reported_dead: set[int],
-    view: ParallelProgressView | None,
-) -> None:
+def _drain_remaining(messages: Queue, reports: "_WorkerReports") -> None:
     """Handle whatever reports are still in flight, giving each a short wait before giving up.
 
     Every worker is dead by the time this runs, so the queue can only shrink; the loop ends at
@@ -217,7 +166,7 @@ def _drain_remaining(
     """
     while True:
         try:
-            _handle(messages.get(timeout=_POLL_SECONDS), collected, failures, reported_dead, view)
+            reports.handle(messages.get(timeout=_POLL_SECONDS))
         except queue_module.Empty:
             break
 
@@ -229,3 +178,61 @@ def _shut_down(workers: Sequence[BaseProcess]) -> None:
         if worker.is_alive():
             worker.terminate()
             worker.join(timeout=_JOIN_SECONDS)
+
+
+# ==================================================================================================
+#  _WorkerReports
+# ==================================================================================================
+class _WorkerReports:
+    """The worker reports collect what the workers sent, and react to each worker that is lost.
+
+    A worker is lost when it reports a failure, or when it stops without reporting. The parent
+    then tells the progress view, and breaks the barrier of the lost worker's exchange partition,
+    so the other workers of that partition finish their budget without exchanging and none waits
+    for the lost worker.
+    """
+
+    def __init__(self, snapshot_exchangers: Sequence[SnapshotExchanger], view: ParallelProgressView | None) -> None:
+        """Start with no reports.
+
+        Args:
+            snapshot_exchangers: each worker's exchanger, in worker order.
+            view: the live progress view, or `None` when nothing renders.
+        """
+        self.collected: list[WorkerResult] = []
+        self.failures: list[WorkerFailure] = []
+        self.lost_workers: set[int] = set()
+        self._snapshot_exchangers = snapshot_exchangers
+        self._view = view
+
+    def has_every_worker_reported(self, n_workers: int) -> bool:
+        """Return whether every worker has reported a result or a failure."""
+        return len(self.collected) + len(self.failures) >= n_workers
+
+    def handle(self, message: "ProgressSnapshot | WorkerResult | WorkerFailure") -> None:
+        """Fold one message into the results (a result), the failures, or the rendered view (a snapshot)."""
+        if isinstance(message, WorkerResult):
+            self.collected.append(message)
+            if self._view is not None:
+                self._view.on_worker_finished(message)
+        elif isinstance(message, WorkerFailure):
+            self.failures.append(message)
+            self._mark_lost(message.worker_index)
+        elif self._view is not None:
+            self._view.on_snapshot(message)
+
+    def notice_dead_workers(self, workers: Sequence[BaseProcess]) -> None:
+        """Mark lost each worker that stopped without reporting a result."""
+        indices_with_result = {result.worker_index for result in self.collected}
+        for index, worker in enumerate(workers):
+            if (not worker.is_alive()) and (index not in indices_with_result):
+                self._mark_lost(index)
+
+    def _mark_lost(self, worker_index: int) -> None:
+        """Tell the view about a lost worker and break its partition's barrier, once per worker."""
+        if worker_index in self.lost_workers:
+            return
+        self.lost_workers.add(worker_index)
+        self._snapshot_exchangers[worker_index].break_barrier()
+        if self._view is not None:
+            self._view.on_worker_died(worker_index)

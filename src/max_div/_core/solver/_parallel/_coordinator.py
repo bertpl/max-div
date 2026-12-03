@@ -1,51 +1,217 @@
-"""A worker calls its coordinator at every batch boundary; this module holds the contract.
+"""A worker coordinator is a parallel worker's only link to the other workers of its exchange partition.
 
 Two channels leave a worker, each carrying one kind of information:
 
-- **the coordinator** carries only search information, sideways between workers — every parallel
-  worker holds a `WorkerGroupCoordinator` (see `_worker_groups`) bound to the solve's one shared
-  `WorkerGroupState`;
-- **the progress queue** (see `_progress_channel`) carries only progress, one-way up to the
-  parent.
+- **the coordinator** carries only search information, sideways between the workers of 1 exchange
+  partition (see `ExchangePartition`), through the partition's `SnapshotExchanger`;
+- **the progress queue** (see `_progress_channel`) carries only progress, one-way up to the parent.
+
+The optimization step meets its coordinator in 3 places:
+
+- **batch length:** a batch ends no later than the next exchange (`iters_until_exchange`);
+- **after each batch:** the step shows the coordinator its progress, and the coordinator exchanges
+  when the interval's iterations are done or the worker's own budget is spent (`after_batch`);
+- **end of the step:** the step ends when the coordinator reports that the solve is over
+  (`is_solve_over`), not when the worker's own budget is spent.
+
+An exchange that finds a spent budget ends the solve for every worker of the partition, so every
+worker goes to every exchange of its partition, the last one included, and none is left waiting at
+the barrier.
 """
 
-from abc import ABC, abstractmethod
+import multiprocessing
+import sys
+import time
+from threading import BrokenBarrierError
 
 from max_div._core.solver._duration import Elapsed
 from max_div._core.solver._solver_state import SolverState
 
+from ._exchange_interval_rule import ExchangeIntervalRule
+from ._snapshot_exchanger import SnapshotExchanger
 from ._worker_group_change import WorkerGroupChange
+from ._worker_group_tracker import WorkerGroupTracker
+from ._worker_grouping import WorkerGrouping
+from ._worker_snapshot import WorkerSnapshot
 
 
-class WorkerCoordinator(ABC):
-    """A worker uses its coordinator to reach the other workers solving the same problem."""
+class WorkerCoordinator:
+    """A worker coordinator exchanges its worker's snapshots and keeps the worker's view of the groups.
 
+    The parent process builds 1 coordinator per worker before the workers spawn; each worker
+    receives its own copy. After a worker of the partition is lost, the parent breaks the
+    partition's barrier: the coordinator then stops exchanging, and its worker ends when its own
+    budget is spent.
+    """
+
+    # --------------------------------------------------------------------------
+    #  Constructor
+    # --------------------------------------------------------------------------
+    def __init__(
+        self,
+        worker_index: int,
+        snapshot_exchanger: SnapshotExchanger,
+        worker_group_tracker: WorkerGroupTracker,
+        exchange_interval_rule: ExchangeIntervalRule,
+    ) -> None:
+        """Bind the coordinator to its worker, its partition's exchanger, its own tracker and the interval rule.
+
+        Args:
+            worker_index: the index of the worker that this coordinator belongs to.
+            snapshot_exchanger: the exchanger of the worker's exchange partition.
+            worker_group_tracker: this worker's own tracker of the partition's groups.
+            exchange_interval_rule: the rule that gives the iterations between exchanges.
+        """
+        self._worker_index = worker_index
+        self._snapshot_exchanger = snapshot_exchanger
+        self._worker_group_tracker = worker_group_tracker
+        self._exchange_interval_rule = exchange_interval_rule
+        # the interval's iterations are counted within the optimization step, from 0 at its start
+        self._next_exchange_iter_count = exchange_interval_rule.first_interval()
+        # the interval's speed is measured from the first batch, or from the end of the last exchange
+        self._t_interval_start: float | None = None
+        self._iter_count_at_interval_start = 0
+        self._is_own_budget_spent = False
+        self._has_stopped_exchanging = False
+
+    # --------------------------------------------------------------------------
+    #  Properties
+    # --------------------------------------------------------------------------
     @property
-    @abstractmethod
     def worker_index(self) -> int:
-        """Return the index of the worker this coordinator belongs to."""
+        """Return the index of the worker that this coordinator belongs to."""
+        return self._worker_index
 
     @property
-    @abstractmethod
     def group_index(self) -> int:
-        """Return the group the worker belongs to at this moment; the group changes as workers are regrouped."""
+        """Return the worker's current group; it changes at the exchanges that regroup the workers."""
+        return self._worker_group_tracker.group_of(self._worker_index)
+
+    @property
+    def snapshot_exchanger(self) -> SnapshotExchanger:
+        """Return the exchanger of the worker's exchange partition, whose barrier the parent breaks after a loss."""
+        return self._snapshot_exchanger
 
     @property
     def worker_group_changes(self) -> list[WorkerGroupChange]:
-        """Return the worker group changes that this worker executed; a coordinator that never regroups has none."""
-        return []
+        """Return the dissolutions made so far, in the order they were made."""
+        return self._worker_group_tracker.worker_group_changes
 
-    @abstractmethod
-    def at_batch_boundary(self, state: SolverState, progress_fraction: float, elapsed: Elapsed) -> None:
-        """React to a worker finishing a batch, with the state the worker holds at that moment.
+    @property
+    def is_solve_over(self) -> bool:
+        """Return whether the worker's optimization ends: at an exchange that found a spent budget, or alone."""
+        if self._has_stopped_exchanging:
+            return self._is_own_budget_spent
+        else:
+            return self._worker_group_tracker.is_solve_over
 
-        Called on every batch of every optimization step, so keep an implementation cheap.
+    # --------------------------------------------------------------------------
+    #  Main API
+    # --------------------------------------------------------------------------
+    def iters_until_exchange(self, iter_count: int) -> int:
+        """Return the iterations from `iter_count`, counted within the optimization step, to the next exchange.
+
+        After the coordinator stops exchanging, no exchange limits a batch, and the result is
+        `sys.maxsize`.
+        """
+        if self._t_interval_start is None:
+            self._t_interval_start = time.monotonic()
+        if self._has_stopped_exchanging:
+            return sys.maxsize
+        else:
+            return self._next_exchange_iter_count - iter_count
+
+    def after_batch(self, state: SolverState, progress_fraction: float, iter_count: int, elapsed: Elapsed) -> None:
+        """Exchange when the interval's iterations are done or the worker's own budget is spent.
 
         Args:
-            state: the worker's mutable solver state at this boundary.
-            progress_fraction: the worker's own progress through its optimization step, 0 to 1 —
-                meaningful under time and iteration budgets alike, which lets
-                `WorkerGroupCoordinator` run its regrouping schedule inside the
-                workers (see `_worker_groups`).
-            elapsed: the worker's elapsed since its solve started, the axis that its checkpoints use.
+            state: the worker's solver state, which adopts its group's best selection when that is
+                strictly better.
+            progress_fraction: the worker's progress through its optimization step after the batch,
+                0 to 1; 1 means that its own budget is spent.
+            iter_count: the worker's iterations within the optimization step after the batch.
+            elapsed: the worker's elapsed since its solve started, recorded on each group change.
         """
+        self._is_own_budget_spent = progress_fraction >= 1.0
+        is_interval_done = iter_count >= self._next_exchange_iter_count
+        if (not self._has_stopped_exchanging) and (self._is_own_budget_spent or is_interval_done):
+            self._exchange(state, progress_fraction, iter_count, elapsed)
+
+    # --------------------------------------------------------------------------
+    #  Helpers
+    # --------------------------------------------------------------------------
+    def _exchange(self, state: SolverState, progress_fraction: float, iter_count: int, elapsed: Elapsed) -> None:
+        """Swap snapshots with the partition, apply the exchange to the tracker, and adopt the group's best."""
+        # --- hand in the snapshot ---------------
+        snapshot = WorkerSnapshot(
+            score=state.score.as_tuple(),
+            selection=state.selected_index_array,
+            progress_fraction=progress_fraction,
+            iters_per_second=self._iters_per_second_since_interval_start(iter_count),
+        )
+        try:
+            snapshot_per_worker = self._snapshot_exchanger.exchange(self._worker_index, snapshot)
+        except BrokenBarrierError:
+            # a worker of the partition was lost: this worker finishes its own budget alone
+            self._has_stopped_exchanging = True
+            return
+
+        # --- apply the exchange -----------------
+        self._worker_group_tracker.apply_exchange(snapshot_per_worker, elapsed)
+        if not self._worker_group_tracker.is_solve_over:
+            # the score read back from shared memory, so it compares exactly with the group bests
+            own_score = snapshot_per_worker[self._worker_index].score
+            selection = self._worker_group_tracker.selection_to_adopt(self._worker_index, own_score)
+            if selection is not None:
+                state.adopt_selection(selection)
+            self._next_exchange_iter_count = iter_count + self._exchange_interval_rule.next_interval(
+                snapshot_per_worker
+            )
+        self._t_interval_start = time.monotonic()
+        self._iter_count_at_interval_start = iter_count
+
+    def _iters_per_second_since_interval_start(self, iter_count: int) -> float:
+        """Return the worker's speed since the interval started, without the wait at the previous barrier."""
+        if self._t_interval_start is None:
+            return 0.0
+        t_interval_sec = time.monotonic() - self._t_interval_start
+        if t_interval_sec <= 0.0:
+            return 0.0
+        else:
+            return (iter_count - self._iter_count_at_interval_start) / t_interval_sec
+
+    # --------------------------------------------------------------------------
+    #  Factory methods
+    # --------------------------------------------------------------------------
+    @classmethod
+    def for_each_worker(
+        cls,
+        worker_grouping: WorkerGrouping,
+        exchange_interval_rule: ExchangeIntervalRule,
+        k: int,
+        score_length: int,
+    ) -> list["WorkerCoordinator"]:
+        """Return 1 coordinator per worker, in worker order, over 1 snapshot exchanger per exchange partition.
+
+        Call in the parent process, before the workers spawn. Each worker gets its own tracker of its
+        partition's groups, so the trackers stay in the workers' own memory.
+
+        Args:
+            worker_grouping: the workers' groups and exchange partitions.
+            exchange_interval_rule: the rule that gives every worker the iterations between its exchanges.
+            k: the number of items in a selection.
+            score_length: the number of components in the workers' score tuples.
+        """
+        context = multiprocessing.get_context("spawn")
+        coordinator_per_worker: dict[int, WorkerCoordinator] = {}
+        for exchange_partition in worker_grouping.partitions:
+            worker_indices = list(exchange_partition.initial_group_per_worker)
+            snapshot_exchanger = SnapshotExchanger(context, worker_indices, k=k, score_length=score_length)
+            for worker_index in worker_indices:
+                coordinator_per_worker[worker_index] = cls(
+                    worker_index,
+                    snapshot_exchanger,
+                    WorkerGroupTracker(exchange_partition),
+                    exchange_interval_rule,
+                )
+        return [coordinator_per_worker[worker_index] for worker_index in sorted(coordinator_per_worker)]

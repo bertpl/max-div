@@ -11,18 +11,17 @@ from max_div._core.solver._duration import E2eBudget, TargetDuration
 from max_div._core.solver._parallel import (
     DEFAULT_GROUP_MERGE_RATE,
     GROUP_MERGE_RATE_BOUNDS,
-    FixedGroupCount,
-    GroupMergeSchedule,
+    ExchangeIntervalRule,
     ParallelMaxDivSolver,
-    PowerLawGroupMerge,
     WorkerConfig,
+    WorkerGrouping,
     default_group_count,
     default_worker_count,
     warn_about_worker_count,
 )
 from max_div._core.solver._presets import get_preset_strategies
 from max_div._core.solver._solver_config import SolverConfig
-from max_div._core.solver._solver_step import COOPERATIVE_BATCH_SECONDS, REPORTING_BATCH_SECONDS, InitializationStep
+from max_div._core.solver._solver_step import InitializationStep
 
 from ._base import SolverBuilderBase
 
@@ -45,10 +44,8 @@ class ParallelMaxDivSolverBuilder(SolverBuilderBase):
         """
         super().__init__(problem)
         self._worker_configs: list[WorkerConfig] = []
-        self._group_sizes: list[int] = []
+        self._worker_grouping: WorkerGrouping | None = None
         self._target_duration: TargetDuration | None = None
-        self._dynamic_groups: bool = False
-        self._group_merge_rate: float = DEFAULT_GROUP_MERGE_RATE
 
     # --------------------------------------------------------------------------
     #  Builder API
@@ -62,7 +59,7 @@ class ParallelMaxDivSolverBuilder(SolverBuilderBase):
         """Set `n_workers` default workers with the **dynamic** grouping.
 
         The workers run side by side and the best result wins; their grouping consolidates from
-        one group per worker toward a single all-worker group (see `_worker_groups`).
+        one group per worker toward a single all-worker group (see `WorkerGrouping.dynamic`).
         `with_custom_worker_groups` is the alternative for a fixed grouping or per-worker
         configurations.
 
@@ -82,9 +79,7 @@ class ParallelMaxDivSolverBuilder(SolverBuilderBase):
         self._target_duration = target_duration
         n = default_worker_count() if n_workers is None else n_workers
         self._worker_configs = [WorkerConfig() for _ in range(n)]
-        self._group_sizes = [1] * n
-        self._dynamic_groups = True
-        self._group_merge_rate = group_merge_rate
+        self._worker_grouping = WorkerGrouping.dynamic(n, group_merge_rate)
         return self
 
     def with_custom_worker_groups(
@@ -115,12 +110,11 @@ class ParallelMaxDivSolverBuilder(SolverBuilderBase):
                 or the sequence mixes configurations and groups.
         """
         self._target_duration = target_duration
-        self._dynamic_groups = False
         if workers is None:
             workers = default_worker_count()
         if isinstance(workers, int):
             self._worker_configs = [WorkerConfig() for _ in range(workers)]
-            self._group_sizes = _resolve_group_sizes(workers, n_groups)
+            self._worker_grouping = WorkerGrouping.fixed(_resolve_group_sizes(workers, n_groups))
         elif any(isinstance(entry, WorkerConfig) for entry in workers):
             if not all(isinstance(entry, WorkerConfig) for entry in workers):
                 raise ValueError("Workers must be all configurations (flat) or all groups (nested), not a mix.")
@@ -129,7 +123,7 @@ class ParallelMaxDivSolverBuilder(SolverBuilderBase):
                     "n_groups only combines with an integer worker count; a flat sequence uses the default grouping."
                 )
             self._worker_configs = [cast("WorkerConfig", entry) for entry in workers]
-            self._group_sizes = _resolve_group_sizes(len(self._worker_configs), None)
+            self._worker_grouping = WorkerGrouping.fixed(_resolve_group_sizes(len(self._worker_configs), None))
         else:
             if n_groups is not None:
                 raise ValueError(
@@ -137,11 +131,10 @@ class ParallelMaxDivSolverBuilder(SolverBuilderBase):
                 )
             groups = [list(cast("Sequence[WorkerConfig]", group)) for group in workers]
             if any(not group for group in groups):
-                # the empty group is rejected here so the error names the user's input; the
-                # WorkerGroupState re-check documents the assignment-table mechanism it breaks
+                # the empty group is rejected here, so that the error names the user's input
                 raise ValueError("Worker groups must not be empty; drop the empty inner sequence(s).")
             self._worker_configs = [config for group in groups for config in group]
-            self._group_sizes = [len(group) for group in groups]
+            self._worker_grouping = WorkerGrouping.fixed([len(group) for group in groups])
         return self
 
     # --------------------------------------------------------------------------
@@ -163,7 +156,7 @@ class ParallelMaxDivSolverBuilder(SolverBuilderBase):
                 - the storage type is LAZY on a distance-input problem;
                 - the data matrices cannot fit in physical memory at all.
         """
-        if self._target_duration is None or not self._worker_configs:
+        if self._target_duration is None or self._worker_grouping is None or not self._worker_configs:
             raise ValueError("A parallel solver needs workers; call with_workers or with_custom_worker_groups first.")
         warn_about_worker_count(len(self._worker_configs))
         # the initial selection goes into each worker's configuration, so each `WorkerSummary` reports it
@@ -176,40 +169,16 @@ class ParallelMaxDivSolverBuilder(SolverBuilderBase):
         ]
         distance_storage_plan = self._decide_distance_storage_plan(are_adopted_arrays_copied=True)
         e2e_budget = self._resolve_e2e_budget()
-        batch_intervals = self._batch_interval_per_worker()
         return ParallelMaxDivSolver(
             data_matrix_producers=distance_storage_plan.data_matrix_producers,
             worker_configs=worker_configs,
             solver_configs=[
-                self._solver_config_for(
-                    index, worker, self._target_duration, distance_storage_plan, batch_intervals[index], e2e_budget
-                )
+                self._solver_config_for(index, worker, self._target_duration, distance_storage_plan, e2e_budget)
                 for index, worker in enumerate(worker_configs)
             ],
-            group_sizes=self._group_sizes,
-            merge_schedule=self._merge_schedule(),
+            worker_grouping=self._worker_grouping,
+            exchange_interval_rule=ExchangeIntervalRule.for_budget(self._target_duration),
         )
-
-    def _merge_schedule(self) -> GroupMergeSchedule:
-        """Return the schedule the grouping follows: a power law on the dynamic path, the configured count otherwise."""
-        if self._dynamic_groups:
-            return PowerLawGroupMerge(len(self._worker_configs), self._group_merge_rate)
-        return FixedGroupCount(len(self._group_sizes))
-
-    def _batch_interval_per_worker(self) -> list[float]:
-        """Return each worker's batch interval: tight for workers that can share a group, coarse for lone ones.
-
-        Under the dynamic grouping every worker can end up sharing a group.  Under a fixed
-        grouping only the members of groups of two or more can, and a permanently lone worker
-        keeps the coarser reporting interval.
-        """
-        if self._dynamic_groups:
-            return [COOPERATIVE_BATCH_SECONDS] * len(self._worker_configs)
-        return [
-            COOPERATIVE_BATCH_SECONDS if size > 1 else REPORTING_BATCH_SECONDS
-            for size in self._group_sizes
-            for _ in range(size)
-        ]
 
     def _solver_config_for(
         self,
@@ -217,17 +186,15 @@ class ParallelMaxDivSolverBuilder(SolverBuilderBase):
         worker: WorkerConfig,
         duration: TargetDuration,
         distance_storage_plan: DistanceStoragePlan,
-        batch_seconds: float,
         e2e_budget: "E2eBudget | None",
     ) -> SolverConfig:
         """Return the solver configuration for one worker.
 
-        Worker seeds are derived from the parallel solver's seed rather than set, so one seed pins every
-        worker's search while the workers still search differently (with cooperating groups the
-        run stays timing-dependent, so the seed only makes a fully independent set of workers
-        reproducible).  The derivation reduces to an int64 because the seed is reported back for
-        replaying a worker on its own, and salts the tuple so a worker seed cannot coincide with a
-        seed derived the same way elsewhere.
+        Worker seeds are derived from the parallel solver's seed, so one seed pins every worker's
+        search while the workers still search differently; under an iteration budget the whole
+        parallel solve then repeats exactly. The derivation reduces to an int64 because the seed is
+        reported back for replaying a worker on its own, and salts the tuple so a worker seed cannot
+        coincide with a seed derived the same way elsewhere.
         """
         init_strategy, optim_steps = get_preset_strategies(
             worker.preset, duration, has_constraints=bool(self._constraints)
@@ -241,7 +208,6 @@ class ParallelMaxDivSolverBuilder(SolverBuilderBase):
             seed=int(deterministic_hash_int64(("parallel_worker_seed", self._seed, index))),
             constraint_penalty=self._constraint_penalty,
             distance_storage=distance_storage_plan.distance_storage,
-            batch_seconds=batch_seconds,
             e2e_budget=e2e_budget,
             intermediate_selections_enabled=self._intermediate_selections_enabled,
         )
