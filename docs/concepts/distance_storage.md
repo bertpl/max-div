@@ -33,8 +33,10 @@ solver = (
 
 **On one machine, with the same installed versions — max-div's and numba's — and the same
 storage type, a seeded solve on an iteration budget is exactly reproducible**: run it again and you
-get the same selection, bit for bit. On a time budget, how many iterations fit depends on the
-machine's load, so a repeated solve can differ.
+get the same selection, bit for bit.
+
+On a time budget, how many iterations fit depends on the machine's load, so a repeated solve can
+differ.
 
 **Change the max-div version, the numba version or the storage type, and you may get a different — equally diverse — selection.**
 Distances are accumulated sums, and the compiler is allowed to reorder such a sum to vectorize it;

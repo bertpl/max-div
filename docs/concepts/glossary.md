@@ -286,7 +286,7 @@ only where the coordinates themselves matter — how distances are computed, or 
 
 A set of parallel workers that share their best selection while solving: the members exchange
 selections at fixed iteration counts, and at each exchange a member adopts the group's best
-selection so far when it beats its own.
+selection so far when that selection scores better than the member's own.
 
 Groups never communicate with each other, so each group explores independently and the best worker
 over all groups wins. The parallel-metaheuristics literature calls this concept an *island*; the
