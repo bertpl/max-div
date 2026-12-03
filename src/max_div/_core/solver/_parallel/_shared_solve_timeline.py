@@ -39,12 +39,13 @@ class SharedSolveTimeline:
     def from_worker_results(cls, results: list[WorkerResult]) -> "SharedSolveTimeline":
         """Shift every worker's checkpoints, and the group changes, onto the shared axis.
 
-        Every worker makes each group change at the same exchange, so the workers' change lists differ
-        only in the clock that stamped them; the timeline keeps the list of the lowest-indexed worker
-        that returned a result.
+        Only a dynamic grouping changes its groups, and its 1 exchange partition holds every worker,
+        so every worker makes each group change at the same exchange: the workers' change lists
+        differ only in the clock that stamped them, and the timeline keeps the list of the
+        lowest-indexed worker that returned a result.
 
         Args:
-            results: what each worker reported, in worker order; every result's `t_start` places its
+            results: what each worker reported, in any order; every result's `t_start` places its
                 events. Non-empty.
         """
         t_first_start = WorkerResult.earliest_start_time(results)
@@ -59,10 +60,10 @@ class SharedSolveTimeline:
             for result in results
             for checkpoint in result.solution.score_checkpoints
         ]
-        first_result = min(results, key=lambda result: result.worker_index)
+        lowest_index_result = min(results, key=lambda result: result.worker_index)
         group_changes = [
-            change.shifted_by(start_offsets_elapsed[first_result.worker_index])
-            for change in first_result.worker_group_changes
+            change.shifted_by(start_offsets_elapsed[lowest_index_result.worker_index])
+            for change in lowest_index_result.worker_group_changes
         ]
         return cls(start_offsets=start_offsets, checkpoints=checkpoints, group_changes=group_changes)
 

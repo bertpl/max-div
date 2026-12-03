@@ -86,8 +86,7 @@ class ParallelMaxDivSolver:
             self._worker_grouping,
             self._exchange_interval_rule,
             k=solver_configs[0].k,
-            # the score length is the two fixed components plus one per diversity objective (Score.as_tuple)
-            score_length=2 + len(solver_configs[0].diversity_objectives),
+            score_length=solver_configs[0].score_length,
         )
         with SharedMemoryDataMatrixPublisher(self._data_matrix_producers) as published_matrix_records:
             results, failures = run_workers(

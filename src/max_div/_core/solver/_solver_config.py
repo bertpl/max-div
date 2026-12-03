@@ -40,6 +40,11 @@ class SolverConfig:
     # When on, every score checkpoint also carries the selection held at that moment.
     intermediate_selections_enabled: bool = False
 
+    @property
+    def score_length(self) -> int:
+        """Return the number of components in a score tuple: size, constraints, and 1 per diversity objective."""
+        return 2 + len(self.diversity_objectives)
+
     def build_solver(
         self,
         *,

@@ -78,7 +78,7 @@ def run_workers(
         raise ValueError(f"Expected one coordinator per worker: got {len(coordinators)} for {len(configs)} workers.")
     requirements = progress_reporter.snapshot_requirements if (progress_reporter is not None) else None
     view = ParallelProgressView(progress_reporter, len(configs)) if (requirements is not None) else None  # ty: ignore[invalid-argument-type]  # requirements imply a reporter
-    reports = _WorkerReports([coordinator.snapshot_exchanger for coordinator in coordinators], view)
+    report_handler = _WorkerReportHandler([coordinator.snapshot_exchanger for coordinator in coordinators], view)
 
     context = multiprocessing.get_context("spawn")
     messages: Queue = context.Queue()
@@ -95,14 +95,14 @@ def run_workers(
     for worker in workers:
         worker.start()
     try:
-        _drain(messages, workers, reports)
+        report_handler.drain(messages, workers)
         if view is not None:
             view.finish()
     finally:
         _shut_down(workers)
     return (
-        sorted(reports.collected, key=lambda result: result.worker_index),
-        sorted(reports.failures, key=lambda failure: failure.worker_index),
+        sorted(report_handler.results, key=lambda result: result.worker_index),
+        sorted(report_handler.failures, key=lambda failure: failure.worker_index),
     )
 
 
@@ -145,32 +145,6 @@ def solve_in_worker(
         messages.put(WorkerFailure(worker_index=worker_index, error=repr(exc), traceback_text=traceback.format_exc()))
 
 
-def _drain(messages: Queue, workers: Sequence[BaseProcess], reports: "_WorkerReports") -> None:
-    """Handle messages until every worker has reported (a result or a failure) or none is left alive."""
-    while not reports.has_every_worker_reported(len(workers)):
-        try:
-            reports.handle(messages.get(timeout=_POLL_SECONDS))
-        except queue_module.Empty:
-            reports.notice_dead_workers(workers)
-            if not any(worker.is_alive() for worker in workers):
-                # one last look: a worker can exit with messages still in flight through the queue
-                _drain_remaining(messages, reports)
-                break
-
-
-def _drain_remaining(messages: Queue, reports: "_WorkerReports") -> None:
-    """Handle whatever reports are still in flight, giving each a short wait before giving up.
-
-    Every worker is dead by the time this runs, so the queue can only shrink; the loop ends at
-    the first empty poll.
-    """
-    while True:
-        try:
-            reports.handle(messages.get(timeout=_POLL_SECONDS))
-        except queue_module.Empty:
-            break
-
-
 def _shut_down(workers: Sequence[BaseProcess]) -> None:
     """Wait for each worker to exit, killing any that will not."""
     for worker in workers:
@@ -181,10 +155,10 @@ def _shut_down(workers: Sequence[BaseProcess]) -> None:
 
 
 # ==================================================================================================
-#  _WorkerReports
+#  _WorkerReportHandler
 # ==================================================================================================
-class _WorkerReports:
-    """The worker reports collect what the workers sent, and react to each worker that is lost.
+class _WorkerReportHandler:
+    """A worker report handler collects what the workers sent, and reacts to each worker that is lost.
 
     A worker is lost when it reports a failure, or when it stops without reporting. The parent
     then tells the progress view, and breaks the barrier of the lost worker's exchange partition,
@@ -192,27 +166,47 @@ class _WorkerReports:
     for the lost worker.
     """
 
-    def __init__(self, snapshot_exchangers: Sequence[SnapshotExchanger], view: ParallelProgressView | None) -> None:
+    # --------------------------------------------------------------------------
+    #  Constructor
+    # --------------------------------------------------------------------------
+    def __init__(
+        self, snapshot_exchanger_per_worker: Sequence[SnapshotExchanger], view: ParallelProgressView | None
+    ) -> None:
         """Start with no reports.
 
         Args:
-            snapshot_exchangers: each worker's exchanger, in worker order.
+            snapshot_exchanger_per_worker: each worker's exchanger, in worker order; the workers of 1
+                partition share theirs.
             view: the live progress view, or `None` when nothing renders.
         """
-        self.collected: list[WorkerResult] = []
+        self.results: list[WorkerResult] = []
         self.failures: list[WorkerFailure] = []
-        self.lost_workers: set[int] = set()
-        self._snapshot_exchangers = snapshot_exchangers
+        self.lost_worker_indices: set[int] = set()
+        self._snapshot_exchanger_per_worker = snapshot_exchanger_per_worker
         self._view = view
 
-    def has_every_worker_reported(self, n_workers: int) -> bool:
-        """Return whether every worker has reported a result or a failure."""
-        return len(self.collected) + len(self.failures) >= n_workers
+    # --------------------------------------------------------------------------
+    #  Main API
+    # --------------------------------------------------------------------------
+    def drain(self, messages: Queue, workers: Sequence[BaseProcess]) -> None:
+        """Handle messages until every worker has reported (a result or a failure) or none is left alive."""
+        while len(self.results) + len(self.failures) < len(workers):
+            try:
+                self.handle(messages.get(timeout=_POLL_SECONDS))
+            except queue_module.Empty:
+                self.notice_dead_workers(workers)
+                if not any(worker.is_alive() for worker in workers):
+                    # one last look: a worker can exit with messages still in flight through the queue
+                    self._drain_remaining(messages)
+                    break
 
     def handle(self, message: "ProgressSnapshot | WorkerResult | WorkerFailure") -> None:
-        """Fold one message into the results (a result), the failures, or the rendered view (a snapshot)."""
+        """Record one message: a result in `results`, a failure in `failures`, a progress snapshot in the view.
+
+        A failure also marks its worker lost.
+        """
         if isinstance(message, WorkerResult):
-            self.collected.append(message)
+            self.results.append(message)
             if self._view is not None:
                 self._view.on_worker_finished(message)
         elif isinstance(message, WorkerFailure):
@@ -222,17 +216,32 @@ class _WorkerReports:
             self._view.on_snapshot(message)
 
     def notice_dead_workers(self, workers: Sequence[BaseProcess]) -> None:
-        """Mark lost each worker that stopped without reporting a result."""
-        indices_with_result = {result.worker_index for result in self.collected}
+        """Mark as lost each worker that stopped without reporting a result."""
+        indices_with_result = {result.worker_index for result in self.results}
         for index, worker in enumerate(workers):
             if (not worker.is_alive()) and (index not in indices_with_result):
                 self._mark_lost(index)
 
+    # --------------------------------------------------------------------------
+    #  Helpers
+    # --------------------------------------------------------------------------
+    def _drain_remaining(self, messages: Queue) -> None:
+        """Handle whatever reports are still in flight, giving each a short wait before giving up.
+
+        Every worker is dead by the time this runs, so the queue can only shrink; the loop ends at
+        the first empty poll.
+        """
+        while True:
+            try:
+                self.handle(messages.get(timeout=_POLL_SECONDS))
+            except queue_module.Empty:
+                break
+
     def _mark_lost(self, worker_index: int) -> None:
         """Tell the view about a lost worker and break its partition's barrier, once per worker."""
-        if worker_index in self.lost_workers:
+        if worker_index in self.lost_worker_indices:
             return
-        self.lost_workers.add(worker_index)
-        self._snapshot_exchangers[worker_index].break_barrier()
+        self.lost_worker_indices.add(worker_index)
+        self._snapshot_exchanger_per_worker[worker_index].break_barrier()
         if self._view is not None:
             self._view.on_worker_died(worker_index)

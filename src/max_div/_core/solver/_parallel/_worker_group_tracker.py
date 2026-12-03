@@ -49,7 +49,7 @@ class WorkerGroupTracker:
 
         Args:
             snapshot_per_worker: the snapshot of each worker of the partition, by worker index.
-            elapsed: the caller's elapsed since its solve started, recorded on each change.
+            elapsed: the caller's `Elapsed` (time and iterations) since its solve started, recorded on each change.
         """
         furthest_progress_fraction = max(snapshot.progress_fraction for snapshot in snapshot_per_worker.values())
         if furthest_progress_fraction >= 1.0:
@@ -110,7 +110,7 @@ class WorkerGroupTracker:
 
         Args:
             furthest_progress_fraction: the exchange's furthest progress, recorded on the change.
-            elapsed: the caller's elapsed since its solve started, recorded on the change.
+            elapsed: the caller's `Elapsed` (time and iterations) since its solve started, recorded on the change.
         """
         group_best_scores = dict(self._best_score_per_group)
         worst_group = min(self._best_score_per_group, key=lambda group: (self._best_score_per_group[group], group))

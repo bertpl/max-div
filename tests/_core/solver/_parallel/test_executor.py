@@ -15,7 +15,7 @@ from max_div._core.solver._parallel import (
     WorkerResult,
     run_workers,
 )
-from max_div._core.solver._parallel._executor import _drain, _WorkerReports, solve_in_worker
+from max_div._core.solver._parallel._executor import _WorkerReportHandler, solve_in_worker
 from max_div._core.solver._parallel._progress_view import ParallelProgressView
 from max_div._core.solver._presets import SolverPreset
 from max_div._core.solver._progress_reporting import ProgressReporter, SnapshotRequirements, Verbosity
@@ -234,14 +234,14 @@ def test_drain_collects_in_flight_results_of_dead_workers():
     with SharedMemoryDataMatrixPublisher(distance_storage_plan.data_matrix_producers) as published_matrix_records:
         solve_in_worker(0, config.with_seed(1), published_matrix_records, coordinators[0], messages, None)
     workers = [_StubWorker(alive=False), _StubWorker(alive=False)]  # worker 1 died without reporting
-    reports = _WorkerReports([coordinator.snapshot_exchanger for coordinator in coordinators], view=None)
+    report_handler = _WorkerReportHandler([coordinator.snapshot_exchanger for coordinator in coordinators], view=None)
 
     # --- act --------------------------
-    _drain(messages, workers, reports)
+    report_handler.drain(messages, workers)
 
     # --- assert -----------------------
-    assert [result.worker_index for result in reports.collected] == [0]
-    assert reports.lost_workers == {1}
+    assert [result.worker_index for result in report_handler.results] == [0]
+    assert report_handler.lost_worker_indices == {1}
 
 
 @pytest.mark.parametrize("has_view", [True, False])
@@ -253,15 +253,15 @@ def test_a_dead_worker_is_marked_lost_once_and_its_barrier_broken(has_view: bool
     view = None
     if has_view:
         view = ParallelProgressView(ProgressReporter.from_verbosity(Verbosity.TABULAR, worker_columns=True), 2)
-    reports = _WorkerReports([coordinator.snapshot_exchanger for coordinator in coordinators], view)
+    report_handler = _WorkerReportHandler([coordinator.snapshot_exchanger for coordinator in coordinators], view)
     workers = [_StubWorker(alive=True), _StubWorker(alive=False)]
 
     # --- act --------------------------
-    reports.notice_dead_workers(workers)
-    reports.notice_dead_workers(workers)
+    report_handler.notice_dead_workers(workers)
+    report_handler.notice_dead_workers(workers)
 
     # --- assert -----------------------
-    assert reports.lost_workers == {1}
+    assert report_handler.lost_worker_indices == {1}
     assert coordinators[0].snapshot_exchanger._barrier.broken  # the surviving worker no longer waits for it
 
 
@@ -279,8 +279,8 @@ class _FailingConfig:
 def test_a_failing_worker_is_reported_with_its_traceback(group_sizes: list[int]):
     """A worker whose solve raises reports a WorkerFailure carrying the traceback; the rest still report results.
 
-    In a group, the other workers would wait for the failed one at every exchange; its broken barrier lets them
-    finish their budget without exchanging.
+    In a group, the other workers would wait for the failed one at every exchange; the parent breaks the partition's
+    barrier, so they finish their budget without exchanging.
     """
     # --- arrange ----------------------
     builder = _builder()

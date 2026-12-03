@@ -450,7 +450,7 @@ def _record_of(solution: ParallelMaxDivSolution) -> dict:
     ids=["dynamic", "fixed"],
 )
 def test_a_seeded_solve_on_an_iteration_budget_repeats_exactly(configure_workers):
-    """Two solves from 1 seed agree on the selection, every worker's score and iterations, and the group changes."""
+    """Repeated solves from 1 seed agree on the selection, each worker's score and iterations, and the group changes."""
     # --- arrange ----------------------
     builder = configure_workers(ParallelMaxDivSolverBuilder(_problem()).with_seed(11))
 

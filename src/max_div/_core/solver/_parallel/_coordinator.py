@@ -6,17 +6,19 @@ Two channels leave a worker, each carrying one kind of information:
   partition (see `ExchangePartition`), through the partition's `SnapshotExchanger`;
 - **the progress queue** (see `_progress_channel`) carries only progress, one-way up to the parent.
 
-The optimization step meets its coordinator in 3 places:
+The optimization step calls its coordinator in 3 places:
 
 - **batch length:** a batch ends no later than the next exchange (`iters_until_exchange`);
-- **after each batch:** the step shows the coordinator its progress, and the coordinator exchanges
-  when the interval's iterations are done or the worker's own budget is spent (`after_batch`);
-- **end of the step:** the step ends when the coordinator reports that the solve is over
-  (`is_solve_over`), not when the worker's own budget is spent.
+- **after each batch:** the step passes its progress to the coordinator, and the coordinator
+  exchanges when the iterations of the current exchange interval are done or the worker's own
+  budget is spent (`exchange_if_due`);
+- **end of the step:** the step ends when the coordinator reports the worker done
+  (`is_worker_done`), not when the worker's own budget is spent.
 
-An exchange that finds a spent budget ends the solve for every worker of the partition, so every
-worker goes to every exchange of its partition, the last one included, and none is left waiting at
-the barrier.
+At each exchange, the workers of a partition wait at the partition's barrier until every one of
+them has handed in its snapshot. An exchange that finds a spent budget ends the solve for every
+worker of the partition, so every worker goes to every exchange of its partition, the last one
+included, and none is left waiting at the barrier.
 """
 
 import multiprocessing
@@ -36,7 +38,7 @@ from ._worker_snapshot import WorkerSnapshot
 
 
 class WorkerCoordinator:
-    """A worker coordinator exchanges its worker's snapshots and keeps the worker's view of the groups.
+    """A worker coordinator exchanges its worker's snapshots and tracks which group each worker of the partition is in.
 
     The parent process builds 1 coordinator per worker before the workers spawn; each worker
     receives its own copy. After a worker of the partition is lost, the parent breaks the
@@ -54,21 +56,15 @@ class WorkerCoordinator:
         worker_group_tracker: WorkerGroupTracker,
         exchange_interval_rule: ExchangeIntervalRule,
     ) -> None:
-        """Bind the coordinator to its worker, its partition's exchanger, its own tracker and the interval rule.
-
-        Args:
-            worker_index: the index of the worker that this coordinator belongs to.
-            snapshot_exchanger: the exchanger of the worker's exchange partition.
-            worker_group_tracker: this worker's own tracker of the partition's groups.
-            exchange_interval_rule: the rule that gives the iterations between exchanges.
-        """
+        """Bind the coordinator to its worker, its partition's exchanger, its own tracker and the interval rule."""
         self._worker_index = worker_index
         self._snapshot_exchanger = snapshot_exchanger
         self._worker_group_tracker = worker_group_tracker
         self._exchange_interval_rule = exchange_interval_rule
-        # the interval's iterations are counted within the optimization step, from 0 at its start
+        # the iterations of an exchange interval are counted within the optimization step, from 0 at its start
         self._next_exchange_iter_count = exchange_interval_rule.first_interval()
-        # the interval's speed is measured from the first batch, or from the end of the last exchange
+        # the worker's speed over an interval is measured from the start of the first batch, or from the end
+        # of the last exchange
         self._t_interval_start: float | None = None
         self._iter_count_at_interval_start = 0
         self._is_own_budget_spent = False
@@ -89,17 +85,24 @@ class WorkerCoordinator:
 
     @property
     def snapshot_exchanger(self) -> SnapshotExchanger:
-        """Return the exchanger of the worker's exchange partition, whose barrier the parent breaks after a loss."""
+        """Return the exchanger of the worker's exchange partition.
+
+        The parent breaks its barrier once a worker of the partition is lost.
+        """
         return self._snapshot_exchanger
 
     @property
     def worker_group_changes(self) -> list[WorkerGroupChange]:
-        """Return the dissolutions made so far, in the order they were made."""
+        """Return the dissolutions of the worker's exchange partition so far, in the order they were made."""
         return self._worker_group_tracker.worker_group_changes
 
     @property
-    def is_solve_over(self) -> bool:
-        """Return whether the worker's optimization ends: at an exchange that found a spent budget, or alone."""
+    def is_worker_done(self) -> bool:
+        """Return whether the worker's optimization ends.
+
+        It ends at an exchange that found a spent budget or, once the coordinator has stopped
+        exchanging, when the worker's own budget is spent.
+        """
         if self._has_stopped_exchanging:
             return self._is_own_budget_spent
         else:
@@ -109,10 +112,14 @@ class WorkerCoordinator:
     #  Main API
     # --------------------------------------------------------------------------
     def iters_until_exchange(self, iter_count: int) -> int:
-        """Return the iterations from `iter_count`, counted within the optimization step, to the next exchange.
+        """Return the number of iterations left until the next exchange.
 
         After the coordinator stops exchanging, no exchange limits a batch, and the result is
-        `sys.maxsize`.
+        `sys.maxsize`. The first call also starts the clock that measures the worker's speed over
+        the first interval.
+
+        Args:
+            iter_count: the iterations done so far within the optimization step.
         """
         if self._t_interval_start is None:
             self._t_interval_start = time.monotonic()
@@ -121,8 +128,10 @@ class WorkerCoordinator:
         else:
             return self._next_exchange_iter_count - iter_count
 
-    def after_batch(self, state: SolverState, progress_fraction: float, iter_count: int, elapsed: Elapsed) -> None:
-        """Exchange when the interval's iterations are done or the worker's own budget is spent.
+    def exchange_if_due(self, state: SolverState, progress_fraction: float, iter_count: int, elapsed: Elapsed) -> None:
+        """Exchange when the iterations of the current exchange interval are done or the worker's own budget is spent.
+
+        An exchange blocks until every worker of the partition has reached it.
 
         Args:
             state: the worker's solver state, which adopts its group's best selection when that is
@@ -130,7 +139,8 @@ class WorkerCoordinator:
             progress_fraction: the worker's progress through its optimization step after the batch,
                 0 to 1; 1 means that its own budget is spent.
             iter_count: the worker's iterations within the optimization step after the batch.
-            elapsed: the worker's elapsed since its solve started, recorded on each group change.
+            elapsed: the worker's `Elapsed` (time and iterations) since its solve started, recorded on
+                each group change.
         """
         self._is_own_budget_spent = progress_fraction >= 1.0
         is_interval_done = iter_count >= self._next_exchange_iter_count
@@ -159,7 +169,7 @@ class WorkerCoordinator:
         # --- apply the exchange -----------------
         self._worker_group_tracker.apply_exchange(snapshot_per_worker, elapsed)
         if not self._worker_group_tracker.is_solve_over:
-            # the score read back from shared memory, so it compares exactly with the group bests
+            # use the score as read back from shared memory, so that it compares exactly with the groups' best scores
             own_score = snapshot_per_worker[self._worker_index].score
             selection = self._worker_group_tracker.selection_to_adopt(self._worker_index, own_score)
             if selection is not None:

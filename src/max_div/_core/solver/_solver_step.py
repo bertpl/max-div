@@ -17,7 +17,7 @@ from ._strategies._base import StrategyBase
 if TYPE_CHECKING:
     from ._parallel import WorkerCoordinator
 
-# The wall-clock size of one optimization batch, at most: progress reports fire about twice per second.
+# The longest wall-clock duration of one optimization batch, so that progress reports come about twice per second.
 REPORTING_BATCH_SECONDS = 0.5
 
 
@@ -75,8 +75,9 @@ class SolverStep[S: StrategyBase](ABC):
                 carries it.
             progress_reporter: receives progress updates during the run; `None` disables reporting.
             coordinator: the `WorkerCoordinator` of a parallel worker, which limits each batch,
-                exchanges after it, and decides when the step ends; a step that runs as a single
-                batch only tags its checkpoints with it.
+                exchanges after it, and decides when the step ends; an initialization step, which
+                runs as a single batch, only uses it to tag its checkpoints with the worker and its
+                group.
             elapsed_before_step: what the solve had spent before this step started, so the step
                 can tell the coordinator where it is on the solve-wide axis; its own checkpoints
                 count from the step's start, and the solver shifts them afterwards.
@@ -204,22 +205,20 @@ class OptimizationStep(SolverStep[OptimizationStrategy]):
     ) -> SolverStepResult:
         """Iteratively improve the selection until the step's effective duration is spent.
 
-        Each pass of the main loop runs 1 batch of iterations: the batch ends at the next progress
-        report, the next checkpoint, half of the remaining iterations or, with a coordinator, the
-        next exchange, whichever comes first. A single solve ends when its own duration is spent; a
-        parallel worker ends when its coordinator reports that the solve is over (see
-        `WorkerCoordinator`).
+        Each pass of the main loop runs 1 batch of iterations; its length comes from
+        `_determine_n_iterations`. A single solve ends when its own duration is spent; a parallel
+        worker ends when its coordinator reports the worker done (see `WorkerCoordinator`).
 
         A step whose effective duration is already gone (see `_effective_duration`) is skipped,
-        leaving the selection the earlier steps built; a parallel worker still goes to 1 exchange
-        then, which ends the solve for its exchange partition.
+        leaving the selection that the earlier steps built; in that case a parallel worker still
+        takes part in 1 exchange, and that exchange ends the solve for its exchange partition.
         """
         # --- init -------------------------------
         progress_reporter = progress_reporter or SilentProgressReporter()
         duration = self._effective_duration()
         if duration is None:
             if coordinator is not None:
-                coordinator.after_batch(state, 1.0, 0, elapsed_before_step)
+                coordinator.exchange_if_due(state, 1.0, 0, elapsed_before_step)
             progress_reporter.solver_step_finished(None, state)
             return SolverStepResult(
                 score_checkpoints=[
@@ -238,7 +237,7 @@ class OptimizationStep(SolverStep[OptimizationStrategy]):
 
         # --- main loop --------------------------
         progress = tracker.get_progress()
-        while not self._is_step_over(progress, coordinator):
+        while not (progress.is_finished if coordinator is None else coordinator.is_worker_done):
             # --- update progress ----------------
             progress_reporter.update(
                 progress,
@@ -257,7 +256,7 @@ class OptimizationStep(SolverStep[OptimizationStrategy]):
 
             # --- exchange if due ----------------
             if coordinator is not None:
-                coordinator.after_batch(
+                coordinator.exchange_if_due(
                     state, progress.fraction, progress.iter_count, elapsed_before_step + tracker.elapsed()
                 )
 
@@ -302,14 +301,6 @@ class OptimizationStep(SolverStep[OptimizationStrategy]):
                 )
             )
         return SolverStepResult(score_checkpoints=score_checkpoints)
-
-    @staticmethod
-    def _is_step_over(progress: Progress, coordinator: "WorkerCoordinator | None") -> bool:
-        """Return whether the step ends: when its own duration is spent, or when a coordinator says so."""
-        if coordinator is None:
-            return progress.is_finished
-        else:
-            return coordinator.is_solve_over
 
     @staticmethod
     def _determine_n_iterations(

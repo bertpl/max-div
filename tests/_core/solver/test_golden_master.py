@@ -164,6 +164,7 @@ def _problem(problem_name: str) -> MaxDivProblem:
 
 
 def _solve(problem_name: str, preset: SolverPreset, seed: int) -> MaxDivSolution:
+    """Solve the single-solver case of the given problem, preset and seed."""
     solver = (
         MaxDivSolverBuilder(_problem(problem_name))
         .with_preset(iterations(N_ITERATIONS), preset)
@@ -220,6 +221,7 @@ def _case_key(problem_name: str, preset: SolverPreset, seed: int) -> str:
 
 
 def _parallel_case_key(grouping_name: str) -> str:
+    """Return the expected-data key of the parallel case of the given grouping."""
     return f"parallel|{grouping_name}|{_case_key(PARALLEL_PROBLEM, PARALLEL_PRESET, PARALLEL_SEED)}"
 
 

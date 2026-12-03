@@ -91,13 +91,13 @@ def test_a_worker_exchanges_only_when_the_interval_is_done_or_its_budget_spent()
     coordinator.iters_until_exchange(0)
 
     # --- act / assert -----------------
-    coordinator.after_batch(state, 0.05, 5, _ELAPSED)
+    coordinator.exchange_if_due(state, 0.05, 5, _ELAPSED)
     assert coordinator.iters_until_exchange(5) == 5  # no exchange yet
-    coordinator.after_batch(state, 0.1, 10, _ELAPSED)
+    coordinator.exchange_if_due(state, 0.1, 10, _ELAPSED)
     assert coordinator.iters_until_exchange(10) == 10  # exchanged: the next interval starts
-    assert not coordinator.is_solve_over
-    coordinator.after_batch(state, 1.0, 13, _ELAPSED)
-    assert coordinator.is_solve_over
+    assert not coordinator.is_worker_done
+    coordinator.exchange_if_due(state, 1.0, 13, _ELAPSED)
+    assert coordinator.is_worker_done
 
 
 def test_a_worker_adopts_its_group_s_better_selection():
@@ -107,8 +107,9 @@ def test_a_worker_adopts_its_group_s_better_selection():
     states = {0: _state_with([0, 1, 2]), 1: _state_with([0, 3, 5])}
 
     def exchange(coordinator: WorkerCoordinator) -> None:
+        """Start the interval's clock and run 1 exchange at 10 iterations."""
         coordinator.iters_until_exchange(0)
-        coordinator.after_batch(states[coordinator.worker_index], 0.1, 10, _ELAPSED)
+        coordinator.exchange_if_due(states[coordinator.worker_index], 0.1, 10, _ELAPSED)
 
     threads = [threading.Thread(target=exchange, args=(_own_copy(c),)) for c in (weaker, stronger)]
 
@@ -131,11 +132,11 @@ def test_a_broken_barrier_lets_the_worker_finish_its_budget_alone():
     coordinator.snapshot_exchanger.break_barrier()
 
     # --- act / assert -----------------
-    coordinator.after_batch(state, 0.1, 10, _ELAPSED)
+    coordinator.exchange_if_due(state, 0.1, 10, _ELAPSED)
     assert coordinator.iters_until_exchange(10) == sys.maxsize
-    assert not coordinator.is_solve_over
-    coordinator.after_batch(state, 1.0, 100, _ELAPSED)
-    assert coordinator.is_solve_over
+    assert not coordinator.is_worker_done
+    coordinator.exchange_if_due(state, 1.0, 100, _ELAPSED)
+    assert coordinator.is_worker_done
 
 
 def test_the_speed_counts_the_iterations_since_the_interval_started(fake_clock):
@@ -147,14 +148,14 @@ def test_the_speed_counts_the_iterations_since_the_interval_started(fake_clock):
 
     # --- act / assert -----------------
     fake_clock.advance(0.01)
-    coordinator.after_batch(state, 0.1, 10, _ELAPSED)  # 10 iterations in 0.01 s: 1,000 per second
+    coordinator.exchange_if_due(state, 0.1, 10, _ELAPSED)  # 10 iterations in 0.01 s: 1,000 per second
     assert coordinator.iters_until_exchange(10) == 50  # 0.05 s at 1,000 iterations per second
-    coordinator.after_batch(state, 0.2, 60, _ELAPSED)  # the clock did not move: no speed is measured
+    coordinator.exchange_if_due(state, 0.2, 60, _ELAPSED)  # the clock did not move: no speed is measured
     assert coordinator.iters_until_exchange(60) == 10
 
 
 def test_the_coordinator_reports_its_worker_and_group():
-    """A coordinator names its worker and the group that its tracker holds the worker in."""
+    """A coordinator names its worker and the worker's group in its tracker."""
     # --- arrange / act ----------------
     coordinators = _coordinators([2, 1])
 

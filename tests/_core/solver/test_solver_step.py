@@ -24,7 +24,9 @@ from tests._core.conftest import FakeClock
 _STEP_IDENTITY = SolverStepIdentity(1, "test")
 
 
-# --- Test Strategy Implementations -----------------------
+# ==================================================================================================
+#  Test strategy implementations
+# ==================================================================================================
 class InitTest(InitializationStrategy):
     def __init__(self):
         super().__init__()
@@ -86,7 +88,9 @@ class DummySolverState:
         return np.arange(self.n, dtype=np.int32)[self.n_selected :]
 
 
-# --- checks ----------------------------------------------
+# ==================================================================================================
+#  Checks
+# ==================================================================================================
 def assert_score_checkpoints_are_sane(score_checkpoints: list[ScoreCheckpoint]):
     # --- non-empty ------------------------------
     assert len(score_checkpoints) >= 1, "score_checkpoints must contain at least one entry"
@@ -251,26 +255,32 @@ def test_optimization_step_skips_when_the_budget_is_spent(fake_clock):
     assert result.elapsed.n_iterations == 0
 
 
-# --- batch sizing and the coordinator --------------------
+# ==================================================================================================
+#  Batch sizing and the coordinator
+# ==================================================================================================
 class _BatchLimitingCoordinator:
-    """A stand-in coordinator that exchanges every `interval` iterations and ends the step with the worker's budget."""
+    """A stand-in coordinator exchanges every `interval` iterations and ends the step with the worker's budget."""
 
     worker_index = 0
     group_index = 0
 
     def __init__(self, interval: int) -> None:
+        """Exchange every `interval` iterations, with no batch recorded yet."""
         self._interval = interval
-        self.after_batch_calls: list[tuple[float, int]] = []
+        self.exchange_if_due_calls: list[tuple[float, int]] = []
 
     @property
-    def is_solve_over(self) -> bool:
-        return bool(self.after_batch_calls) and self.after_batch_calls[-1][0] >= 1.0
+    def is_worker_done(self) -> bool:
+        """Return whether the last batch spent the worker's budget."""
+        return bool(self.exchange_if_due_calls) and self.exchange_if_due_calls[-1][0] >= 1.0
 
     def iters_until_exchange(self, iter_count: int) -> int:
+        """Return the iterations to the next multiple of `interval`."""
         return self._interval - iter_count % self._interval
 
-    def after_batch(self, state, progress_fraction: float, iter_count: int, elapsed) -> None:
-        self.after_batch_calls.append((progress_fraction, iter_count))
+    def exchange_if_due(self, state, progress_fraction: float, iter_count: int, elapsed) -> None:
+        """Record the batch's progress fraction and iteration count."""
+        self.exchange_if_due_calls.append((progress_fraction, iter_count))
 
 
 @pytest.mark.parametrize("coordinator, expected_n_iters", [(None, 500), (_BatchLimitingCoordinator(37), 37)])
@@ -295,15 +305,15 @@ def test_a_coordinator_sees_every_batch_and_its_exchanges_leave_the_checkpoints_
     result_worker = step_worker.run(Mock(), _STEP_IDENTITY, coordinator=coordinator)
 
     # --- assert -----------------------
-    iter_counts = [0, *(iter_count for _, iter_count in coordinator.after_batch_calls)]
+    iter_counts = [0, *(iter_count for _, iter_count in coordinator.exchange_if_due_calls)]
     assert all(start // 7 == (end - 1) // 7 for start, end in pairwise(iter_counts))  # no batch crosses an exchange
-    assert coordinator.after_batch_calls[-1] == (1.0, 500)  # the last batch ends with the worker's budget
+    assert coordinator.exchange_if_due_calls[-1] == (1.0, 500)  # the last batch ends with the worker's budget
     checkpoint_counts = [[c.elapsed.n_iterations for c in r.score_checkpoints] for r in (result_single, result_worker)]
     assert checkpoint_counts[0] == checkpoint_counts[1]
 
 
 def test_a_worker_whose_budget_is_spent_before_optimization_still_goes_to_an_exchange(fake_clock):
-    """A skipped step shows its coordinator a spent budget, so the worker's exchange partition ends together."""
+    """A skipped step passes a spent budget to its coordinator, so the worker's exchange partition ends together."""
     # --- arrange ----------------------
     coordinator = _BatchLimitingCoordinator(7)
     step = OptimizationStep(OptimTest(), duration=seconds(100.0))
@@ -315,7 +325,7 @@ def test_a_worker_whose_budget_is_spent_before_optimization_still_goes_to_an_exc
         step.run(Mock(), _STEP_IDENTITY, coordinator=coordinator)
 
     # --- assert -----------------------
-    assert coordinator.after_batch_calls == [(1.0, 0)]
+    assert coordinator.exchange_if_due_calls == [(1.0, 0)]
 
 
 def test_a_step_records_the_selection_only_when_asked():
