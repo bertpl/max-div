@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from max_div._core.solver._duration import Elapsed
 from max_div._core.solver._parallel import SharedSolveTimeline, WorkerGroupChange, WorkerResult
@@ -38,15 +39,14 @@ def _result(
     )
 
 
-def _change(executed_by: int, t: float, n_alive_groups_after: int) -> WorkerGroupChange:
-    """Return a change executed by the given worker at its own elapsed `t`, leaving the given group count."""
+def _change(t: float, n_alive_groups_after: int) -> WorkerGroupChange:
+    """Return a change made at a worker's own elapsed `t`, leaving the given group count."""
     return WorkerGroupChange(
-        executed_by=executed_by,
         elapsed=Elapsed(t_elapsed_sec=t, n_iterations=int(10 * t)),
         progress_fraction=0.5,
         dissolved_group=n_alive_groups_after,
         n_alive_groups_after=n_alive_groups_after,
-        slot_scores={},
+        group_best_scores={},
         reassignments={n_alive_groups_after: 0},
     )
 
@@ -151,36 +151,23 @@ def test_group_tags_survive_the_placement():
 # ==================================================================================================
 #  Group history
 # ==================================================================================================
-def test_changes_are_placed_on_the_shared_axis_and_ordered_by_the_group_count():
-    """A later-starting worker's change shifts by its start offset; the order follows the falling group count."""
+@pytest.mark.parametrize("is_reversed", [False, True])
+def test_the_lowest_indexed_worker_s_changes_are_kept_and_placed_on_the_shared_axis(is_reversed: bool):
+    """The lowest-indexed result's change list is kept, in any result order, and shifted by its start offset."""
     # --- arrange ----------------------
-    timeline = SharedSolveTimeline.from_worker_results(
-        [
-            _result(0, t_start=100.0, changes=[_change(0, t=5.0, n_alive_groups_after=1)]),
-            _result(1, t_start=102.0, changes=[_change(1, t=1.0, n_alive_groups_after=2)]),
-        ]
-    )
-
-    # --- assert -----------------------
-    assert [(c.executed_by, c.elapsed.t_elapsed_sec, c.n_alive_groups_after) for c in timeline.group_changes] == [
-        (1, 3.0, 2),
-        (0, 5.0, 1),
+    results = [
+        _result(
+            0, t_start=102.0, changes=[_change(t=1.0, n_alive_groups_after=2), _change(t=5.0, n_alive_groups_after=1)]
+        ),
+        _result(1, t_start=100.0, changes=[_change(t=9.0, n_alive_groups_after=2)]),
     ]
-    assert [c.elapsed.n_iterations for c in timeline.group_changes] == [10, 50]  # counts stay the executor's own
 
-
-def test_the_group_count_orders_changes_whose_clock_readings_disagree():
-    """Two changes moments apart keep their true order even when the later executor's reading is earlier."""
-    # --- arrange ----------------------
-    timeline = SharedSolveTimeline.from_worker_results(
-        [
-            _result(0, t_start=100.0, changes=[_change(0, t=4.0, n_alive_groups_after=2)]),
-            _result(1, t_start=100.0, changes=[_change(1, t=3.9, n_alive_groups_after=1)]),
-        ]
-    )
+    # --- act --------------------------
+    timeline = SharedSolveTimeline.from_worker_results(results[::-1] if is_reversed else results)
 
     # --- assert -----------------------
-    assert [c.n_alive_groups_after for c in timeline.group_changes] == [2, 1]
+    assert [(c.elapsed.t_elapsed_sec, c.n_alive_groups_after) for c in timeline.group_changes] == [(3.0, 2), (7.0, 1)]
+    assert [c.elapsed.n_iterations for c in timeline.group_changes] == [10, 50]  # counts stay the worker's own
 
 
 def test_workers_without_changes_have_an_empty_group_history():

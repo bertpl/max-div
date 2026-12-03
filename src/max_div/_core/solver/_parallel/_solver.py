@@ -1,6 +1,5 @@
 """The parallel solver runs several workers over shared data matrices and returns the best result they reach."""
 
-import multiprocessing
 import os
 import warnings
 from collections.abc import Mapping
@@ -12,13 +11,14 @@ from max_div._core.solver._progress_reporting import ProgressReporter, Verbosity
 from max_div._core.solver._solution import MaxDivSolution
 from max_div._core.solver._solver_config import SolverConfig
 
+from ._coordinator import WorkerCoordinator
+from ._exchange_interval_rule import ExchangeIntervalRule
 from ._executor import run_workers
-from ._merge_schedule import GroupMergeSchedule
 from ._result import WorkerResult
 from ._shared_solve_timeline import SharedSolveTimeline
 from ._solution import ParallelMaxDivSolution, WorkerSummary
 from ._worker_config import WorkerConfig
-from ._worker_groups import WorkerGroupState
+from ._worker_grouping import WorkerGrouping
 
 
 class ParallelMaxDivSolver:
@@ -36,8 +36,8 @@ class ParallelMaxDivSolver:
         data_matrix_producers: Mapping[int, DataMatrixProducer],
         worker_configs: list[WorkerConfig],
         solver_configs: list[SolverConfig],
-        group_sizes: list[int],
-        merge_schedule: GroupMergeSchedule,
+        worker_grouping: WorkerGrouping,
+        exchange_interval_rule: ExchangeIntervalRule,
     ) -> None:
         """Hold the producers of the shared data matrices and one configuration per worker.
 
@@ -46,17 +46,16 @@ class ParallelMaxDivSolver:
                 read, by matrix id; `solve` produces each one into shared memory.
             worker_configs: what each worker runs, reported back in the solution.
             solver_configs: the solver each worker assembles, in the same order.
-            group_sizes: how the workers start out grouped, as consecutive run lengths over
-                the worker order; sizes must sum to the worker count.
-            merge_schedule: the group count to hold at each progress fraction (see
-                `_merge_schedule`); a fixed grouping's schedule keeps `group_sizes` for the
-                whole solve.
+            worker_grouping: the workers' groups and exchange partitions; its partitions hold every
+                worker once.
+            exchange_interval_rule: the rule that gives every worker the iterations between its
+                exchanges.
         """
         self._data_matrix_producers = data_matrix_producers
         self._worker_configs = worker_configs
         self._solver_configs = solver_configs
-        self._group_sizes = group_sizes
-        self._merge_schedule = merge_schedule
+        self._worker_grouping = worker_grouping
+        self._exchange_interval_rule = exchange_interval_rule
 
     # --------------------------------------------------------------------------
     #  API
@@ -83,8 +82,12 @@ class ParallelMaxDivSolver:
         if solver_configs[0].e2e_budget is not None:
             e2e_budget = solver_configs[0].e2e_budget.started()
             solver_configs = [config.with_e2e_budget(e2e_budget) for config in solver_configs]
-        group_state = self._build_group_state()
-        coordinators = [group_state.coordinator_for(index) for index in range(len(solver_configs))]
+        coordinators = WorkerCoordinator.for_each_worker(
+            self._worker_grouping,
+            self._exchange_interval_rule,
+            k=solver_configs[0].k,
+            score_length=solver_configs[0].score_length,
+        )
         with SharedMemoryDataMatrixPublisher(self._data_matrix_producers) as published_matrix_records:
             results, failures = run_workers(
                 solver_configs,
@@ -123,21 +126,8 @@ class ParallelMaxDivSolver:
             **inherited,
             workers=summaries,
             winning_worker=winner.worker_index,
-            initial_worker_groups=group_state.initial_assignment,
+            initial_worker_groups=self._worker_grouping.initial_assignment,
             worker_group_changes=timeline.group_changes,
-        )
-
-    def _build_group_state(self) -> WorkerGroupState:
-        """Return the solve's shared group state, holding the configured grouping and its schedule."""
-        config = self._solver_configs[0]
-        context = multiprocessing.get_context("spawn")
-        return WorkerGroupState(
-            context,
-            group_sizes=self._group_sizes,
-            k=config.k,
-            # the score length is the two fixed components plus one per diversity objective (Score.as_tuple)
-            score_length=2 + len(config.diversity_objectives),
-            schedule=self._merge_schedule,
         )
 
 

@@ -16,7 +16,7 @@ from max_div._core.metrics._distance import DataMatrixReader
 from ._constraint_penalty import ConstraintPenalty
 from ._duration import E2eBudget
 from ._solver import MaxDivSolver
-from ._solver_step import REPORTING_BATCH_SECONDS, SolverStep
+from ._solver_step import SolverStep
 
 
 @dataclass(frozen=True)
@@ -33,15 +33,17 @@ class SolverConfig:
     seed: int
     constraint_penalty: ConstraintPenalty
     distance_storage: DistanceStorageTypes
-    # `batch_seconds` targets the wall-clock size of one optimization batch (set per worker by
-    # the parallel builder)
-    batch_seconds: float = REPORTING_BATCH_SECONDS
     # an end-to-end budget bounds the whole solve, distance computation and initialization
     # included; the parallel solver replaces it with a started copy at its own solve start, so
     # workers charge the parent's setup against the budget too
     e2e_budget: E2eBudget | None = None
     # When on, every score checkpoint also carries the selection held at that moment.
     intermediate_selections_enabled: bool = False
+
+    @property
+    def score_length(self) -> int:
+        """Return the number of components in the tuple that `Score.as_tuple` returns for this configuration."""
+        return 2 + len(self.diversity_objectives)
 
     def build_solver(
         self,
@@ -78,7 +80,6 @@ class SolverConfig:
             seed=self.seed,
             constraint_penalty=self.constraint_penalty,
             distance_storage=self.distance_storage,
-            batch_seconds=self.batch_seconds,
             e2e_budget=self.e2e_budget,
             intermediate_selections_enabled=self.intermediate_selections_enabled,
         )

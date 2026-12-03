@@ -1,7 +1,7 @@
 """A group-merge schedule maps a worker's progress fraction to the group count it should see.
 
 Every schedule is a fixed function of the progress fraction: it never reads scores or timing, so
-each worker can evaluate it on its own and reach the same count.  `WorkerGroupState` compares the
+each worker can evaluate it on its own and reach the same count.  `WorkerGroupTracker` compares the
 count with the number of alive groups and dissolves groups until they match.
 """
 

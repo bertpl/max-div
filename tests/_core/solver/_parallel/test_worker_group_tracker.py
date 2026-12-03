@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 
+from max_div._core.solver._duration import Elapsed
 from max_div._core.solver._parallel import (
     ExchangePartition,
     FixedGroupCount,
@@ -9,6 +10,8 @@ from max_div._core.solver._parallel import (
     WorkerGroupTracker,
     WorkerSnapshot,
 )
+
+_ELAPSED = Elapsed(t_elapsed_sec=2.5, n_iterations=40)
 
 
 def _dynamic_tracker(n_workers: int) -> WorkerGroupTracker:
@@ -52,7 +55,7 @@ def test_each_group_keeps_its_best_selection_and_members_adopt_it():
     tracker = WorkerGroupTracker(partition)
 
     # --- act --------------------------
-    tracker.apply_exchange(_snapshots(0.1, {0: 0.2, 1: 0.5, 2: 0.1}))
+    tracker.apply_exchange(_snapshots(0.1, {0: 0.2, 1: 0.5, 2: 0.1}), _ELAPSED)
 
     # --- assert -----------------------
     assert _adopted(tracker, 0, own_diversity=0.2) == [1]
@@ -76,8 +79,8 @@ def test_a_group_best_changes_only_on_a_strictly_better_snapshot(
     tracker = WorkerGroupTracker(partition)
 
     # --- act --------------------------
-    tracker.apply_exchange(_snapshots(0.1, {0: 0.5, 1: 0.5}))  # a tie between members goes to worker 0
-    tracker.apply_exchange(_snapshots(0.2, later_diversity_per_worker))
+    tracker.apply_exchange(_snapshots(0.1, {0: 0.5, 1: 0.5}), _ELAPSED)  # a tie between members goes to worker 0
+    tracker.apply_exchange(_snapshots(0.2, later_diversity_per_worker), _ELAPSED)
 
     # --- assert -----------------------
     assert _adopted(tracker, 0, own_diversity=0.3) == expected_adopted
@@ -90,7 +93,7 @@ def test_a_group_best_changes_only_on_a_strictly_better_snapshot(
     "progress_fraction, diversity_per_worker, expected_groups",
     [
         (0.1, {0: 0.1, 1: 0.2, 2: 0.3, 3: 0.4}, [0, 1, 2, 3]),  # 4 * 0.9 = 3.6 → 4 groups, none dissolves
-        (0.3, {0: 0.4, 1: 0.1, 2: 0.3, 3: 0.2}, [0, 0, 2, 3]),  # 4 * 0.7 = 2.8 → 3 groups
+        (0.3, {0: 0.4, 1: 0.1, 2: 0.3, 3: 0.2}, [0, 0, 2, 3]),  # 4 * 0.7 = 2.8 rounds to 3 groups
         (0.8, {0: 0.1, 1: 0.4, 2: 0.2, 3: 0.3}, [1, 1, 1, 1]),  # 4 * 0.2 = 0.8 → 1 group, lowest first
     ],
 )
@@ -102,7 +105,7 @@ def test_groups_dissolve_lowest_first_until_their_count_matches_the_schedule(
     tracker = _dynamic_tracker(4)
 
     # --- act --------------------------
-    tracker.apply_exchange(_snapshots(progress_fraction, diversity_per_worker))
+    tracker.apply_exchange(_snapshots(progress_fraction, diversity_per_worker), _ELAPSED)
 
     # --- assert -----------------------
     assert [tracker.group_of(worker) for worker in range(4)] == expected_groups
@@ -114,7 +117,9 @@ def test_a_freed_worker_adopts_the_best_of_the_group_that_it_joins():
     tracker = _dynamic_tracker(4)
 
     # --- act --------------------------
-    tracker.apply_exchange(_snapshots(0.3, {0: 0.4, 1: 0.1, 2: 0.3, 3: 0.2}))  # 4 * 0.7 = 2.8 → 3 groups
+    tracker.apply_exchange(
+        _snapshots(0.3, {0: 0.4, 1: 0.1, 2: 0.3, 3: 0.2}), _ELAPSED
+    )  # 4 * 0.7 = 2.8 rounds to 3 groups
 
     # --- assert -----------------------
     assert _adopted(tracker, 1, own_diversity=0.1) == [0]
@@ -130,7 +135,7 @@ def test_freed_workers_spread_over_the_smallest_groups():
     tracker = WorkerGroupTracker(partition)
 
     # --- act --------------------------
-    tracker.apply_exchange(_snapshots(0.5, {0: 0.1, 1: 0.1, 2: 0.3, 3: 0.2}))
+    tracker.apply_exchange(_snapshots(0.5, {0: 0.1, 1: 0.1, 2: 0.3, 3: 0.2}), _ELAPSED)
 
     # --- assert -----------------------
     assert [tracker.group_of(worker) for worker in range(4)] == [1, 2, 1, 2]
@@ -155,10 +160,34 @@ def test_ties_between_groups_go_to_the_lowest_group_index(
     tracker = WorkerGroupTracker(partition)
 
     # --- act --------------------------
-    tracker.apply_exchange(_snapshots(0.4, diversity_per_worker))  # 3 * 0.6 = 1.8 → 2 groups
+    tracker.apply_exchange(_snapshots(0.4, diversity_per_worker), _ELAPSED)  # 3 * 0.6 = 1.8 rounds to 2 groups
 
     # --- assert -----------------------
     assert [tracker.group_of(worker) for worker in range(3)] == expected_groups
+
+
+def test_each_dissolution_is_recorded_as_a_group_change():
+    """A dissolution records the exchange's time and furthest progress, every group's best, and the moved workers."""
+    # --- arrange ----------------------
+    tracker = _dynamic_tracker(4)
+    snapshot_per_worker = _snapshots(0.2, {0: 0.4, 1: 0.1, 2: 0.3, 3: 0.2})
+    snapshot_per_worker[3] = WorkerSnapshot(
+        score=(3.0, 1.0, 0.2), selection=np.array([3], dtype=np.int32), progress_fraction=0.3, iters_per_second=1.0
+    )
+
+    # --- act --------------------------
+    tracker.apply_exchange(
+        snapshot_per_worker, _ELAPSED
+    )  # at a furthest progress of 0.3, 4 * 0.7 = 2.8 rounds to 3 groups
+
+    # --- assert -----------------------
+    (change,) = tracker.worker_group_changes
+    assert change.elapsed == _ELAPSED
+    assert change.progress_fraction == 0.3
+    assert change.dissolved_group == 1
+    assert change.n_alive_groups_after == 3
+    assert change.group_best_scores == {group: (3.0, 1.0, d) for group, d in enumerate([0.4, 0.1, 0.3, 0.2])}
+    assert change.reassignments == {1: 0}
 
 
 # ==================================================================================================
@@ -168,14 +197,14 @@ def test_an_exchange_at_full_progress_ends_the_solve_and_changes_nothing():
     """When any worker's budget is spent, the exchange ends the solve, without new bests or dissolutions."""
     # --- arrange ----------------------
     tracker = _dynamic_tracker(2)
-    tracker.apply_exchange(_snapshots(0.1, {0: 0.1, 1: 0.2}))
+    tracker.apply_exchange(_snapshots(0.1, {0: 0.1, 1: 0.2}), _ELAPSED)
     snapshot_per_worker = _snapshots(0.9, {0: 0.9, 1: 0.2})
     snapshot_per_worker[1] = WorkerSnapshot(
         score=(3.0, 1.0, 0.2), selection=np.array([1], dtype=np.int32), progress_fraction=1.0, iters_per_second=1.0
     )
 
     # --- act --------------------------
-    tracker.apply_exchange(snapshot_per_worker)
+    tracker.apply_exchange(snapshot_per_worker, _ELAPSED)
 
     # --- assert -----------------------
     assert tracker.is_solve_over
@@ -189,7 +218,7 @@ def test_the_solve_is_not_over_before_an_exchange_at_full_progress():
     tracker = _dynamic_tracker(2)
 
     # --- act --------------------------
-    tracker.apply_exchange(_snapshots(0.99, {0: 0.1, 1: 0.2}))
+    tracker.apply_exchange(_snapshots(0.99, {0: 0.1, 1: 0.2}), _ELAPSED)
 
     # --- assert -----------------------
     assert not tracker.is_solve_over

@@ -64,8 +64,9 @@ from numpy.typing import NDArray
 from max_div._core.benchmark_problems import BenchmarkProblemFactory
 from max_div._core.metrics import DistanceMetric, DiversityMetric
 from max_div._core.problem import MaxDivProblem
-from max_div._core.solver import MaxDivSolverBuilder, SolverPreset, Verbosity
+from max_div._core.solver import MaxDivSolverBuilder, ParallelMaxDivSolverBuilder, SolverPreset, Verbosity
 from max_div._core.solver._duration import iterations
+from max_div._core.solver._parallel import ParallelMaxDivSolution
 from max_div._core.solver._solution import MaxDivSolution
 
 # ==================================================================================================
@@ -79,6 +80,18 @@ SEEDS = [42, 123]
 # fast with NUMBA_DISABLE_JIT, where these solves run interpreted
 N_ITERATIONS = 30
 PROBLEM_N = 100
+
+# Parallel solves on an iteration budget repeat exactly, so the golden master also covers 2 parallel
+# cases that exercise the exchange rules: a dynamic grouping, whose groups merge during the solve, and
+# 1 fixed group. Each runs on 1
+# problem, preset and seed, because every parallel case spawns its own worker processes.
+PARALLEL_GROUPINGS = {
+    "dynamic3": lambda builder: builder.with_workers(iterations(N_ITERATIONS), 3),
+    "fixed2": lambda builder: builder.with_custom_worker_groups(iterations(N_ITERATIONS), 2, n_groups=1),
+}
+PARALLEL_PROBLEM = "U1"
+PARALLEL_PRESET = SolverPreset.SMART
+PARALLEL_SEED = 42
 
 # with JIT compilation on, the test runs only on request (see the module docstring)
 IS_JIT_GOLDEN_MASTER_REQUESTED = os.environ.get("MAX_DIV_JIT_GOLDEN_MASTER") == "1"
@@ -134,7 +147,8 @@ def _distances_from(vectors: NDArray[np.float32], metric: DistanceMetric) -> NDA
     return np.ascontiguousarray(matrix)
 
 
-def _solve(problem_name: str, preset: SolverPreset, seed: int) -> MaxDivSolution:
+def _problem(problem_name: str) -> MaxDivProblem:
+    """Return the benchmark problem on bit-identical inputs: quantized vectors and a numpy-built distance matrix."""
     generated = BenchmarkProblemFactory.construct_problem(
         problem_name, n=PROBLEM_N, diversity_metric=DiversityMetric.approx_geomean_separation()
     )
@@ -142,14 +156,29 @@ def _solve(problem_name: str, preset: SolverPreset, seed: int) -> MaxDivSolution
     # mapping) whose SIMD implementations differ ~1 ULP across CPU generations; rounding to a coarse
     # grid absorbs that, so the solver runs on bit-identical inputs on every machine
     vectors = np.round(generated.vectors, 2).astype(np.float32)
-    problem = MaxDivProblem.from_distances(
+    return MaxDivProblem.from_distances(
         distances=_distances_from(vectors, generated.distance_metric),
         k=generated.k,
         diversity_metric=generated.diversity_metric,
         constraints=generated.constraints,
     )
-    solver = MaxDivSolverBuilder(problem).with_preset(iterations(N_ITERATIONS), preset).with_seed(seed).build()
+
+
+def _solve(problem_name: str, preset: SolverPreset, seed: int) -> MaxDivSolution:
+    """Solve the single-solver case of the given problem, preset and seed."""
+    solver = (
+        MaxDivSolverBuilder(_problem(problem_name))
+        .with_preset(iterations(N_ITERATIONS), preset)
+        .with_seed(seed)
+        .build()
+    )
     return solver.solve(verbosity=Verbosity.SILENT)
+
+
+def _solve_parallel(grouping_name: str) -> ParallelMaxDivSolution:
+    """Solve the parallel case of the given grouping; every worker runs `PARALLEL_PRESET`, the default preset."""
+    builder = ParallelMaxDivSolverBuilder(_problem(PARALLEL_PROBLEM)).with_seed(PARALLEL_SEED)
+    return PARALLEL_GROUPINGS[grouping_name](builder).build().solve(verbosity=Verbosity.SILENT)
 
 
 def _convert_solution_to_record(solution: MaxDivSolution) -> dict[str, Any]:
@@ -170,8 +199,31 @@ def _convert_solution_to_record(solution: MaxDivSolution) -> dict[str, Any]:
     }
 
 
+def _convert_parallel_solution_to_record(solution: ParallelMaxDivSolution) -> dict[str, Any]:
+    """Extract the deterministic part of a parallel solution: selection, worker scores and group changes, no times."""
+    return {
+        "i_selected": [int(i) for i in solution.i_selected],
+        "worker_scores": [list(worker.score.as_tuple()) for worker in solution.workers],
+        "worker_group_changes": [
+            {
+                "progress_fraction": change.progress_fraction,
+                "dissolved_group": change.dissolved_group,
+                "n_alive_groups_after": change.n_alive_groups_after,
+                "group_best_scores": [[group, list(score)] for group, score in change.group_best_scores.items()],
+                "reassignments": [[worker, group] for worker, group in change.reassignments.items()],
+            }
+            for change in solution.worker_group_changes
+        ],
+    }
+
+
 def _case_key(problem_name: str, preset: SolverPreset, seed: int) -> str:
     return f"{problem_name}|{preset.name}|{seed}"
+
+
+def _parallel_case_key(grouping_name: str) -> str:
+    """Return the expected-data key of the parallel case of the given grouping."""
+    return f"parallel|{grouping_name}|{_case_key(PARALLEL_PROBLEM, PARALLEL_PRESET, PARALLEL_SEED)}"
 
 
 # ==================================================================================================
@@ -212,6 +264,23 @@ def test_golden_master(problem_name: str, preset: SolverPreset, seed: int, expec
     assert _convert_solution_to_record(solution) == expected  # exact equality, incl. float bits (see module docstring)
 
 
+@pytest.mark.skipif(
+    _is_numba_jit_enabled() and not IS_JIT_GOLDEN_MASTER_REQUESTED,
+    reason="with JIT compilation on, the golden master runs only with MAX_DIV_JIT_GOLDEN_MASTER=1",
+)
+@pytest.mark.parametrize("grouping_name", list(PARALLEL_GROUPINGS))
+def test_golden_master_parallel(grouping_name: str, expected_data: dict[str, Any]):
+    """A seeded parallel solve on an iteration budget reproduces the expected data of the current JIT setting."""
+    # --- arrange ----------------------
+    expected = expected_data["cases"][_parallel_case_key(grouping_name)]
+
+    # --- act --------------------------
+    solution = _solve_parallel(grouping_name)
+
+    # --- assert -----------------------
+    assert _convert_parallel_solution_to_record(solution) == expected  # exact equality, incl. float bits
+
+
 # ==================================================================================================
 #  Regeneration mode
 # ==================================================================================================
@@ -224,6 +293,10 @@ def regenerate_for_current_jit_setting() -> None:
                 records[_case_key(problem_name, preset, seed)] = _convert_solution_to_record(
                     _solve(problem_name, preset, seed)
                 )
+    for grouping_name in PARALLEL_GROUPINGS:
+        records[_parallel_case_key(grouping_name)] = _convert_parallel_solution_to_record(
+            _solve_parallel(grouping_name)
+        )
     data_file = _data_file(_is_numba_jit_enabled())
     data = {"fingerprint": _runtime_fingerprint(), "cases": records}
     data_file.write_text(json.dumps(data, indent=1) + "\n")

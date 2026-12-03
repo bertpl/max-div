@@ -26,8 +26,8 @@ class SharedSolveTimeline:
 
     - `checkpoints`: all workers' checkpoints, their `elapsed` fields shifted onto the shared axis, in no
       significant order; `best_known_checkpoints` derives the best-known trace from them.
-    - `group_changes`: all workers' dissolutions, shifted onto the shared axis and already in the order
-      they happened, so the field is the group history itself.
+    - `group_changes`: the dissolutions, shifted onto the shared axis and in the order they happened,
+      so the field is the group history itself.
     - `start_offsets`: maps a worker index to its start on the axis, zero for the earliest worker.
     """
 
@@ -37,10 +37,16 @@ class SharedSolveTimeline:
 
     @classmethod
     def from_worker_results(cls, results: list[WorkerResult]) -> "SharedSolveTimeline":
-        """Shift every worker's checkpoints and group changes onto the shared axis.
+        """Shift every worker's checkpoints, and the group changes, onto the shared axis.
+
+        Only a dynamic grouping changes its groups, and a dynamic grouping has 1 exchange partition
+        that holds every worker. Every worker therefore records each group change at the same
+        exchange, and the workers' change lists differ only in the clock that stamped them. The
+        timeline keeps the list of the lowest-indexed worker that returned a result.
 
         Args:
-            results: what each worker reported; every result's `t_start` places its events. Non-empty.
+            results: what each worker reported, in any order; every result's `t_start` places its
+                events. Non-empty.
         """
         t_first_start = WorkerResult.earliest_start_time(results)
         start_offsets = {result.worker_index: result.t_start - t_first_start for result in results}
@@ -54,15 +60,11 @@ class SharedSolveTimeline:
             for result in results
             for checkpoint in result.solution.score_checkpoints
         ]
+        lowest_index_result = min(results, key=lambda result: result.worker_index)
         group_changes = [
-            change.shifted_by(start_offsets_elapsed[result.worker_index])
-            for result in results
-            for change in result.worker_group_changes
+            change.shifted_by(start_offsets_elapsed[lowest_index_result.worker_index])
+            for change in lowest_index_result.worker_group_changes
         ]
-        # every dissolution lowers the alive-group count by one, and each worker sets that count as it
-        # makes the change, so sorting on the count orders the changes as they happened across workers.
-        # A per-worker timestamp could not, because a worker reads it before the change takes effect.
-        group_changes.sort(key=lambda change: -change.n_alive_groups_after)
         return cls(start_offsets=start_offsets, checkpoints=checkpoints, group_changes=group_changes)
 
     def best_known_checkpoints(self) -> list[ScoreCheckpoint]:

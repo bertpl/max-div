@@ -9,26 +9,28 @@ from max_div._core.solver._duration import Elapsed
 class WorkerGroupChange:
     """A worker group change is one dissolution: the worst-scoring group dissolved and its workers reassigned.
 
-    The worker that executed the change records it; on a parallel solution the changes of all
-    workers are listed in the order they happened, and `elapsed` counts from the earliest worker
-    start, like the solution's checkpoints, so a change can be placed next to them.
+    Every worker of the solve makes each change at the same exchange; a parallel solution lists the
+    changes in the order they happened, and `elapsed` counts from the earliest worker start, like
+    the solution's checkpoints, so a change can be placed next to them.
 
     Args:
-        executed_by: index of the worker that executed the change.
-        elapsed: when the change happened; the iteration count is the executing worker's own.
-        progress_fraction: the executing worker's progress through its optimization step, 0 to 1.
-        dissolved_group: index of the dissolved group's exchange slot.
+        elapsed: when the exchange that made the change happened, by the clock and iteration count
+            of the lowest-indexed worker that returned a result; under an iteration budget, every
+            worker had that iteration count at the exchange.
+        progress_fraction: the exchange's furthest progress, the largest progress fraction through
+            the optimization step among the workers that took part in it, 0 to 1.
+        dissolved_group: index of the dissolved group, as `initial_worker_groups` numbers the groups.
         n_alive_groups_after: how many groups still had workers after the change.
-        slot_scores: every then-alive group's slot score, None for a group whose slot was never written.
+        group_best_scores: each group's best score when the change was made, the dissolved group's
+            included.
         reassignments: target group per worker of the dissolved group.
     """
 
-    executed_by: int
     elapsed: Elapsed
     progress_fraction: float
     dissolved_group: int
     n_alive_groups_after: int
-    slot_scores: dict[int, tuple[float, ...] | None]
+    group_best_scores: dict[int, tuple[float, ...]]
     reassignments: dict[int, int]
 
     def shifted_by(self, offset: Elapsed) -> "WorkerGroupChange":
