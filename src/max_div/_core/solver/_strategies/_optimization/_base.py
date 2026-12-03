@@ -146,8 +146,8 @@ class OptimizationStrategy(StrategyBase, ABC):
         Args:
             state: (SolverState) current solver state to be modified and used to extract properties
                 of current state.
-            n_iters: (int) number of iterations to perform; never more than `progress` has remaining,
-                so every iteration sees a progress fraction below 1.
+            n_iters: (int) number of iterations to perform; must not exceed `progress.est_n_iters_remaining`,
+                so that the progress fraction of every iteration stays below 1.
             progress: (Progress) the step's progress, read right before these iterations; the i-th
                 iteration, counted from 0, sees the progress fraction `progress.est_fraction_after(i)`.
         """
