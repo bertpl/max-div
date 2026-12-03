@@ -191,14 +191,16 @@ def _notice_dead_workers(
     reported_dead: set[int],
     view: ParallelProgressView | None,
 ) -> None:
-    """Tell the view about workers that stopped without reporting, so the view advances without them."""
-    if view is None:
-        return
+    """Record the workers that stopped without reporting, and tell the view, so the view advances without them.
+
+    Runs with or without a view, so a solve that renders nothing still learns which workers died.
+    """
     indices_with_result = {result.worker_index for result in collected}
     for index, worker in enumerate(workers):
         if (not worker.is_alive()) and (index not in indices_with_result) and (index not in reported_dead):
             reported_dead.add(index)
-            view.on_worker_died(index)
+            if view is not None:
+                view.on_worker_died(index)
 
 
 def _drain_remaining(

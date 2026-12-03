@@ -269,6 +269,19 @@ def test_dead_workers_are_reported_to_the_view_once():
     assert reported_dead == {1}
 
 
+def test_dead_workers_are_recorded_without_a_view():
+    """A solve that renders nothing still records which workers stopped without a result."""
+    # --- arrange ----------------------
+    workers = [_StubWorker(alive=False), _StubWorker(alive=True)]
+    reported_dead: set[int] = set()
+
+    # --- act --------------------------
+    _notice_dead_workers(workers, [], reported_dead, view=None)
+
+    # --- assert -----------------------
+    assert reported_dead == {0}
+
+
 @dataclass(frozen=True)
 class _FailingConfig:
     """A picklable stand-in for a SolverConfig whose solver construction raises inside the worker."""
