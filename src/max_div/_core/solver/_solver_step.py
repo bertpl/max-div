@@ -210,7 +210,7 @@ class OptimizationStep(SolverStep[OptimizationStrategy]):
         worker ends when its coordinator reports the worker done (see `WorkerCoordinator`).
 
         A step whose effective duration is already gone (see `_effective_duration`) is skipped,
-        leaving the selection that the earlier steps built; in that case a parallel worker still
+        leaving the earlier steps' selection; in that case a parallel worker still
         takes part in 1 exchange, and that exchange ends the solve for its exchange partition.
         """
         # --- init -------------------------------
@@ -308,7 +308,7 @@ class OptimizationStep(SolverStep[OptimizationStrategy]):
     ) -> int:
         """Return the number of iterations of the next batch, at least 1.
 
-        The batch ends at the first of these, counted from the progress read before it:
+        The batch ends at the first of these, counted from the progress that was read before the batch:
 
         - the next progress report, `REPORTING_BATCH_SECONDS` away at the estimated speed;
         - the next checkpoint, at `next_checkpoint_iter_count` iterations;

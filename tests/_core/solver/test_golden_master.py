@@ -81,8 +81,9 @@ SEEDS = [42, 123]
 N_ITERATIONS = 30
 PROBLEM_N = 100
 
-# Parallel solves on an iteration budget repeat exactly, so the golden master guards the exchange rules
-# too: a dynamic grouping, whose groups merge during the solve, and 1 fixed group. Each runs on 1
+# Parallel solves on an iteration budget repeat exactly, so the golden master also covers 2 parallel
+# cases that exercise the exchange rules: a dynamic grouping, whose groups merge during the solve, and
+# 1 fixed group. Each runs on 1
 # problem, preset and seed, because every parallel case spawns its own worker processes.
 PARALLEL_GROUPINGS = {
     "dynamic3": lambda builder: builder.with_workers(iterations(N_ITERATIONS), 3),

@@ -93,7 +93,7 @@ def test_a_group_best_changes_only_on_a_strictly_better_snapshot(
     "progress_fraction, diversity_per_worker, expected_groups",
     [
         (0.1, {0: 0.1, 1: 0.2, 2: 0.3, 3: 0.4}, [0, 1, 2, 3]),  # 4 * 0.9 = 3.6 → 4 groups, none dissolves
-        (0.3, {0: 0.4, 1: 0.1, 2: 0.3, 3: 0.2}, [0, 0, 2, 3]),  # 4 * 0.7 = 2.8 → 3 groups
+        (0.3, {0: 0.4, 1: 0.1, 2: 0.3, 3: 0.2}, [0, 0, 2, 3]),  # 4 * 0.7 = 2.8 rounds to 3 groups
         (0.8, {0: 0.1, 1: 0.4, 2: 0.2, 3: 0.3}, [1, 1, 1, 1]),  # 4 * 0.2 = 0.8 → 1 group, lowest first
     ],
 )
@@ -117,7 +117,9 @@ def test_a_freed_worker_adopts_the_best_of_the_group_that_it_joins():
     tracker = _dynamic_tracker(4)
 
     # --- act --------------------------
-    tracker.apply_exchange(_snapshots(0.3, {0: 0.4, 1: 0.1, 2: 0.3, 3: 0.2}), _ELAPSED)  # 4 * 0.7 = 2.8 → 3 groups
+    tracker.apply_exchange(
+        _snapshots(0.3, {0: 0.4, 1: 0.1, 2: 0.3, 3: 0.2}), _ELAPSED
+    )  # 4 * 0.7 = 2.8 rounds to 3 groups
 
     # --- assert -----------------------
     assert _adopted(tracker, 1, own_diversity=0.1) == [0]
@@ -158,7 +160,7 @@ def test_ties_between_groups_go_to_the_lowest_group_index(
     tracker = WorkerGroupTracker(partition)
 
     # --- act --------------------------
-    tracker.apply_exchange(_snapshots(0.4, diversity_per_worker), _ELAPSED)  # 3 * 0.6 = 1.8 → 2 groups
+    tracker.apply_exchange(_snapshots(0.4, diversity_per_worker), _ELAPSED)  # 3 * 0.6 = 1.8 rounds to 2 groups
 
     # --- assert -----------------------
     assert [tracker.group_of(worker) for worker in range(3)] == expected_groups
@@ -174,7 +176,9 @@ def test_each_dissolution_is_recorded_as_a_group_change():
     )
 
     # --- act --------------------------
-    tracker.apply_exchange(snapshot_per_worker, _ELAPSED)  # furthest progress 0.3: 4 * 0.7 = 2.8, so 3 groups
+    tracker.apply_exchange(
+        snapshot_per_worker, _ELAPSED
+    )  # at a furthest progress of 0.3, 4 * 0.7 = 2.8 rounds to 3 groups
 
     # --- assert -----------------------
     (change,) = tracker.worker_group_changes

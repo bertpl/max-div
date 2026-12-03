@@ -42,7 +42,7 @@ class SolverConfig:
 
     @property
     def score_length(self) -> int:
-        """Return the number of components in a score tuple: size, constraints, and 1 per diversity objective."""
+        """Return the number of components in the tuple that `Score.as_tuple` returns for this configuration."""
         return 2 + len(self.diversity_objectives)
 
     def build_solver(

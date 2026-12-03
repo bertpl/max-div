@@ -27,13 +27,8 @@ def _coordinators(config, group_sizes: list[int]) -> list[WorkerCoordinator]:
         WorkerGrouping.fixed(group_sizes),
         ExchangeIntervalRule.for_budget(iterations(50)),
         k=config.k,
-        score_length=2 + len(config.diversity_objectives),
+        score_length=config.score_length,
     )
-
-
-def _independent_coordinators(config, n: int) -> list[WorkerCoordinator]:
-    """Return n coordinators over a fixed grouping of singleton groups — fully independent workers."""
-    return _coordinators(config, [1] * n)
 
 
 _SEEDS = (11, 22, 33)
@@ -55,7 +50,7 @@ def parallel_results():
         results, failures = run_workers(
             [config.with_seed(seed) for seed in _SEEDS],
             published_matrix_records,
-            _independent_coordinators(config, len(_SEEDS)),
+            _coordinators(config, [1] * len(_SEEDS)),
         )
         assert failures == []
         yield (builder, results)
@@ -128,12 +123,12 @@ def test_one_coordinator_per_worker_is_required():
         run_workers(
             [config.with_seed(1), config.with_seed(2)],
             published_matrix_records,
-            _independent_coordinators(config, 1),
+            _coordinators(config, [1]),
         )
 
 
 def test_a_group_of_cooperative_workers_solves_and_exchanges():
-    """Spawned workers of 1 group exchange at every interval, and each reports a full selection."""
+    """Spawned workers of 1 group run without failures, and each reports a full selection."""
     # --- arrange ----------------------
     builder = _builder()
     distance_storage_plan, config = builder.prepare_storage_and_config()
@@ -162,7 +157,7 @@ def test_parallel_solve_renders_coherent_progress(capsys):
         results, _failures = run_workers(
             [config.with_seed(seed) for seed in _SEEDS],
             published_matrix_records,
-            _independent_coordinators(config, len(_SEEDS)),
+            _coordinators(config, [1] * len(_SEEDS)),
             progress_reporter=reporter,
         )
 
@@ -190,7 +185,7 @@ def test_solve_in_worker_runs_in_process():
             0,
             config.with_seed(1),
             published_matrix_records,
-            _independent_coordinators(config, 1)[0],
+            _coordinators(config, [1])[0],
             messages,
             None,
         )
@@ -198,7 +193,7 @@ def test_solve_in_worker_runs_in_process():
             1,
             config.with_seed(2),
             published_matrix_records,
-            _independent_coordinators(config, 1)[0],
+            _coordinators(config, [1])[0],
             messages,
             requirements,
         )
@@ -229,7 +224,7 @@ def test_drain_collects_in_flight_results_of_dead_workers():
     # --- arrange ----------------------
     builder = _builder()
     distance_storage_plan, config = builder.prepare_storage_and_config()
-    coordinators = _independent_coordinators(config, 2)
+    coordinators = _coordinators(config, [1, 1])
     messages = queue.Queue()
     with SharedMemoryDataMatrixPublisher(distance_storage_plan.data_matrix_producers) as published_matrix_records:
         solve_in_worker(0, config.with_seed(1), published_matrix_records, coordinators[0], messages, None)
@@ -307,9 +302,7 @@ def test_all_workers_failing_raises_with_the_first_traceback():
 
     # --- act --------------------------
     with SharedMemoryDataMatrixPublisher(distance_storage_plan.data_matrix_producers) as published_matrix_records:
-        results, failures = run_workers(
-            configs, published_matrix_records, _independent_coordinators(config, len(configs))
-        )
+        results, failures = run_workers(configs, published_matrix_records, _coordinators(config, [1] * len(configs)))
 
     # --- assert -----------------------
     assert results == []

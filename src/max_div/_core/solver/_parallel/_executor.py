@@ -176,7 +176,7 @@ class _WorkerReportHandler:
 
         Args:
             snapshot_exchanger_per_worker: each worker's exchanger, in worker order; the workers of 1
-                partition share theirs.
+                partition hold the same exchanger.
             view: the live progress view, or `None` when nothing renders.
         """
         self.results: list[WorkerResult] = []
@@ -211,7 +211,7 @@ class _WorkerReportHandler:
                 self._view.on_worker_finished(message)
         elif isinstance(message, WorkerFailure):
             self.failures.append(message)
-            self._mark_lost(message.worker_index)
+            self._mark_lost_and_break_barrier(message.worker_index)
         elif self._view is not None:
             self._view.on_snapshot(message)
 
@@ -220,7 +220,7 @@ class _WorkerReportHandler:
         indices_with_result = {result.worker_index for result in self.results}
         for index, worker in enumerate(workers):
             if (not worker.is_alive()) and (index not in indices_with_result):
-                self._mark_lost(index)
+                self._mark_lost_and_break_barrier(index)
 
     # --------------------------------------------------------------------------
     #  Helpers
@@ -237,7 +237,7 @@ class _WorkerReportHandler:
             except queue_module.Empty:
                 break
 
-    def _mark_lost(self, worker_index: int) -> None:
+    def _mark_lost_and_break_barrier(self, worker_index: int) -> None:
         """Tell the view about a lost worker and break its partition's barrier, once per worker."""
         if worker_index in self.lost_worker_indices:
             return

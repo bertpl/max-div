@@ -19,7 +19,7 @@ class WorkerGroupChange:
             worker had that iteration count at the exchange.
         progress_fraction: the exchange's furthest progress, the largest progress fraction through
             the optimization step among the workers that took part in it, 0 to 1.
-        dissolved_group: index of the dissolved group.
+        dissolved_group: index of the dissolved group, as `initial_worker_groups` numbers the groups.
         n_alive_groups_after: how many groups still had workers after the change.
         group_best_scores: each group's best score when the change was made, the dissolved group's
             included.

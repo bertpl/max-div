@@ -190,12 +190,12 @@ class ParallelMaxDivSolverBuilder(SolverBuilderBase):
     ) -> SolverConfig:
         """Return the solver configuration for one worker.
 
-        Worker seeds are derived from the parallel solver's seed, so one seed pins every worker's
-        search while the workers still search differently; under an iteration budget the whole
+        Worker seeds are derived from the parallel solver's seed, so one seed determines every
+        worker's search while the workers still search differently; under an iteration budget the whole
         parallel solve then repeats exactly.
 
         The derivation reduces the hash to an int64 because the seed is reported back for replaying
-        a worker on its own, and it hashes a fixed label together with the seed and the worker
+        a worker on its own, and the derivation hashes a fixed label together with the seed and the worker
         index, so a worker seed cannot coincide with a seed derived from the same values elsewhere.
         """
         init_strategy, optim_steps = get_preset_strategies(

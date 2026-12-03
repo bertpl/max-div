@@ -56,18 +56,14 @@ def _builder() -> MaxDivSolverBuilder:
 
 
 def _own_copy(coordinator: WorkerCoordinator) -> WorkerCoordinator:
-    """Return a copy with its own copy of the exchanger, as each worker process holds after spawning.
+    """Return a copy of the coordinator with its own copy of the exchanger, like the one that each worker process holds.
 
-    The copy shares the exchanger's shared memory and barrier, and tracks its own buffer.
+    The copy shares the exchanger's shared memory and barrier, and tracks on its own which of the exchanger's 2
+    buffers its next exchange uses.
     """
     own = copy.copy(coordinator)
     own._snapshot_exchanger = copy.copy(coordinator.snapshot_exchanger)
     return own
-
-
-def _solve_with(coordinator: WorkerCoordinator | None):
-    """Solve the small problem, passing the given coordinator down to the solver steps."""
-    return _builder().build().solve(verbosity=Verbosity.SILENT, coordinator=coordinator)
 
 
 # ==================================================================================================
@@ -140,7 +136,7 @@ def test_a_broken_barrier_lets_the_worker_finish_its_budget_alone():
 
 
 def test_the_speed_counts_the_iterations_since_the_interval_started(fake_clock):
-    """Under a time budget the next interval follows the speed since the last exchange; no elapsed time gives 0."""
+    """Under a time budget the next interval follows the speed since the last exchange; no elapsed time measures 0."""
     # --- arrange ----------------------
     (coordinator,) = _coordinators([1], seconds(10.0))
     state = _state_with([0, 3, 5])
@@ -148,14 +144,14 @@ def test_the_speed_counts_the_iterations_since_the_interval_started(fake_clock):
 
     # --- act / assert -----------------
     fake_clock.advance(0.01)
-    coordinator.exchange_if_due(state, 0.1, 10, _ELAPSED)  # 10 iterations in 0.01 s: 1,000 per second
+    coordinator.exchange_if_due(state, 0.1, 10, _ELAPSED)  # 10 iterations in 0.01 s give a speed of 1,000 per second
     assert coordinator.iters_until_exchange(10) == 50  # 0.05 s at 1,000 iterations per second
     coordinator.exchange_if_due(state, 0.2, 60, _ELAPSED)  # the clock did not move: no speed is measured
     assert coordinator.iters_until_exchange(60) == 10
 
 
 def test_the_coordinator_reports_its_worker_and_group():
-    """A coordinator names its worker and the worker's group in its tracker."""
+    """A coordinator names its worker and the worker's group in its tracker, and starts with no group changes."""
     # --- arrange / act ----------------
     coordinators = _coordinators([2, 1])
 
@@ -168,14 +164,14 @@ def test_the_coordinator_reports_its_worker_and_group():
 #  Solving with a coordinator
 # ==================================================================================================
 def test_a_worker_alone_in_its_partition_searches_as_a_single_solve():
-    """A worker that exchanges only with itself reaches exactly the selection that solving alone gives."""
+    """A worker that exchanges only with itself reaches the selection of a single solve, and tags its checkpoints."""
     # --- arrange ----------------------
     _, config = _builder().prepare_storage_and_config()
-    (coordinator,) = _coordinators([1], iterations(60), score_length=2 + len(config.diversity_objectives))
+    (coordinator,) = _coordinators([1], iterations(60), score_length=config.score_length)
 
     # --- act --------------------------
-    with_coordinator = _solve_with(coordinator)
-    without = _solve_with(None)
+    with_coordinator = _builder().build().solve(verbosity=Verbosity.SILENT, coordinator=coordinator)
+    without = _builder().build().solve(verbosity=Verbosity.SILENT)
 
     # --- assert -----------------------
     np.testing.assert_array_equal(np.sort(with_coordinator.i_selected), np.sort(without.i_selected))

@@ -407,8 +407,8 @@ def test_custom_worker_groups_default_to_groups_of_about_four():
 
 
 # A worker's first iteration loads the numba functions from the disk cache, which takes up to about 0.2 s on a
-# slow CI runner and counts against the time budget. Groups merge only at a later exchange, so the time budget
-# leaves room for exchanges after that first iteration.
+# slow CI runner and counts against the time budget. Groups merge only at exchanges after that first iteration,
+# so the time budget is long enough to leave room for them.
 @pytest.mark.parametrize("budget", [seconds(1.0), iterations(200)])
 def test_a_dynamic_solve_returns_a_valid_solution_and_records_its_dissolutions(budget):
     """A dynamic solve produces an ordinary solution that carries the schedule's changes."""

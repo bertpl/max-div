@@ -272,7 +272,10 @@ class _BatchLimitingCoordinator:
     @property
     def is_worker_done(self) -> bool:
         """Return whether the last batch spent the worker's budget."""
-        return bool(self.exchange_if_due_calls) and self.exchange_if_due_calls[-1][0] >= 1.0
+        if self.exchange_if_due_calls:
+            return self.exchange_if_due_calls[-1][0] >= 1.0
+        else:
+            return False
 
     def iters_until_exchange(self, iter_count: int) -> int:
         """Return the iterations to the next multiple of `interval`."""

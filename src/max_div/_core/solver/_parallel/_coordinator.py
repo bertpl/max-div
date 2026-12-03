@@ -13,12 +13,15 @@ The optimization step calls its coordinator in 3 places:
   exchanges when the iterations of the current exchange interval are done or the worker's own
   budget is spent (`exchange_if_due`);
 - **end of the step:** the step ends when the coordinator reports the worker done
-  (`is_worker_done`), not when the worker's own budget is spent.
+  (`is_worker_done`); the worker's own spent budget ends it only after the partition's barrier broke.
 
 At each exchange, the workers of a partition wait at the partition's barrier until every one of
-them has handed in its snapshot. An exchange that finds a spent budget ends the solve for every
-worker of the partition, so every worker goes to every exchange of its partition, the last one
-included, and none is left waiting at the barrier.
+them has handed in its snapshot.
+
+A worker does not stop when its own budget is spent: it stops at the first exchange at which some
+worker of the partition has spent its budget, and that exchange ends the solve for every worker of
+the partition. Every worker therefore takes part in every exchange of its partition, the last one
+included, and no worker waits at the barrier for one that has already stopped.
 """
 
 import multiprocessing
@@ -56,7 +59,10 @@ class WorkerCoordinator:
         worker_group_tracker: WorkerGroupTracker,
         exchange_interval_rule: ExchangeIntervalRule,
     ) -> None:
-        """Bind the coordinator to its worker, its partition's exchanger, its own tracker and the interval rule."""
+        """Bind the coordinator to its worker and to its partition's exchanger.
+
+        `worker_group_tracker` must be this worker's own, because the coordinator applies every exchange to it.
+        """
         self._worker_index = worker_index
         self._snapshot_exchanger = snapshot_exchanger
         self._worker_group_tracker = worker_group_tracker
@@ -75,7 +81,7 @@ class WorkerCoordinator:
     # --------------------------------------------------------------------------
     @property
     def worker_index(self) -> int:
-        """Return the index of the worker that this coordinator belongs to."""
+        """Return the index of this coordinator's worker."""
         return self._worker_index
 
     @property
@@ -85,23 +91,20 @@ class WorkerCoordinator:
 
     @property
     def snapshot_exchanger(self) -> SnapshotExchanger:
-        """Return the exchanger of the worker's exchange partition.
-
-        The parent breaks its barrier once a worker of the partition is lost.
-        """
+        """Return the exchanger of the worker's exchange partition."""
         return self._snapshot_exchanger
 
     @property
     def worker_group_changes(self) -> list[WorkerGroupChange]:
-        """Return the dissolutions of the worker's exchange partition so far, in the order they were made."""
+        """Return the group dissolutions within the worker's exchange partition so far, in the order they were made."""
         return self._worker_group_tracker.worker_group_changes
 
     @property
     def is_worker_done(self) -> bool:
         """Return whether the worker's optimization ends.
 
-        It ends at an exchange that found a spent budget or, once the coordinator has stopped
-        exchanging, when the worker's own budget is spent.
+        It ends at the first exchange at which some worker of the partition has spent its budget.
+        After the coordinator stops exchanging, it ends when the worker's own budget is spent.
         """
         if self._has_stopped_exchanging:
             return self._is_own_budget_spent
@@ -134,8 +137,8 @@ class WorkerCoordinator:
         An exchange blocks until every worker of the partition has reached it.
 
         Args:
-            state: the worker's solver state, which adopts its group's best selection when that is
-                strictly better.
+            state: the worker's solver state, which adopts its group's best selection when that
+                selection is strictly better than its own.
             progress_fraction: the worker's progress through its optimization step after the batch,
                 0 to 1; 1 means that its own budget is spent.
             iter_count: the worker's iterations within the optimization step after the batch.
