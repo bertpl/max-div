@@ -10,7 +10,7 @@ def test_a_dynamic_grouping_has_1_partition_of_all_workers_in_their_own_groups()
 
     # --- assert -----------------------
     (partition,) = grouping.partitions
-    assert partition.worker_indices == [0, 1, 2, 3]
+    assert list(partition.initial_group_per_worker) == [0, 1, 2, 3]
     assert dict(partition.initial_group_per_worker) == {0: 0, 1: 1, 2: 2, 3: 3}
     assert isinstance(partition.merge_schedule, PowerLawGroupMerge)
     assert partition.merge_schedule.group_count(0.0) == 4
@@ -23,7 +23,7 @@ def test_a_fixed_grouping_has_1_partition_per_group():
     grouping = WorkerGrouping.fixed([3, 1, 2])
 
     # --- assert -----------------------
-    assert [partition.worker_indices for partition in grouping.partitions] == [[0, 1, 2], [3], [4, 5]]
+    assert [list(partition.initial_group_per_worker) for partition in grouping.partitions] == [[0, 1, 2], [3], [4, 5]]
     assert [dict(partition.initial_group_per_worker) for partition in grouping.partitions] == [
         {0: 0, 1: 0, 2: 0},
         {3: 1},

@@ -39,7 +39,10 @@ def test_the_rule_for_a_budget_follows_the_budget_type():
     ],
 )
 def test_the_fixed_interval_is_the_budget_over_1500_at_least_the_lower_bound(n_iterations: int, expected_interval: int):
-    """The fixed rule spreads about 1,500 exchanges over the budget, never fewer than 10 iterations apart."""
+    """The fixed rule spreads EXCHANGES_PER_ITERATION_BUDGET exchanges over the budget, with a minimum interval.
+
+    The minimum is MIN_ITERATIONS_BETWEEN_EXCHANGES.
+    """
     # --- arrange ----------------------
     rule = ExchangeIntervalRule.for_budget(iterations(n_iterations))
 
@@ -51,16 +54,19 @@ def test_the_fixed_interval_is_the_budget_over_1500_at_least_the_lower_bound(n_i
 @pytest.mark.parametrize(
     "iters_per_second, expected_interval",
     [
-        ((8_000.0, 2_000.0, 5_000.0), 100),  # the slowest worker: 0.05 s × 2,000 iterations/s
+        ((8_000.0, 2_000.0, 5_000.0), 100),  # the slowest worker: 0.05 s * 2,000 iterations/s
         ((10_000.0, 10_000.0), 500),
-        ((150.0, 10_000.0), MIN_ITERATIONS_BETWEEN_EXCHANGES),  # 0.05 s × 150 = 7.5
+        ((150.0, 10_000.0), MIN_ITERATIONS_BETWEEN_EXCHANGES),  # 0.05 s * 150 = 7.5
         ((0.0, 3_000.0), MIN_ITERATIONS_BETWEEN_EXCHANGES),  # a worker that ran no iteration
     ],
 )
 def test_the_adaptive_interval_is_the_slowest_worker_s_iterations_in_0_05_s(
     iters_per_second: tuple[float, ...], expected_interval: int
 ):
-    """The adaptive rule fits the slowest worker's iterations into 0.05 s, never fewer than 10."""
+    """The adaptive rule fits the slowest worker's iterations into SECONDS_BETWEEN_EXCHANGES, with a minimum interval.
+
+    The minimum is MIN_ITERATIONS_BETWEEN_EXCHANGES.
+    """
     # --- arrange ----------------------
     rule = ExchangeIntervalRule.for_budget(seconds(10))
 
@@ -69,6 +75,6 @@ def test_the_adaptive_interval_is_the_slowest_worker_s_iterations_in_0_05_s(
 
 
 def test_the_first_adaptive_interval_is_the_lower_bound():
-    """No speed is known before the first exchange, so the adaptive rule starts at the lower bound."""
+    """No speed is known before the first exchange, so the adaptive rule starts at MIN_ITERATIONS_BETWEEN_EXCHANGES."""
     # --- act / assert -----------------
     assert ExchangeIntervalRule.for_budget(seconds(10)).first_interval() == MIN_ITERATIONS_BETWEEN_EXCHANGES

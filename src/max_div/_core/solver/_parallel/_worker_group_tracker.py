@@ -31,7 +31,7 @@ class WorkerGroupTracker:
     # --------------------------------------------------------------------------
     #  Main API
     # --------------------------------------------------------------------------
-    def record_exchange(self, snapshot_per_worker: Mapping[int, WorkerSnapshot]) -> None:
+    def apply_exchange(self, snapshot_per_worker: Mapping[int, WorkerSnapshot]) -> None:
         """Apply the rules of 1 exchange to the snapshots of every worker of the partition.
 
         The exchange's furthest progress, the largest progress fraction among the snapshots, is
@@ -74,7 +74,10 @@ class WorkerGroupTracker:
         return self._group_per_worker[worker_index]
 
     def selection_to_adopt(self, worker_index: int, own_score: tuple[float, ...]) -> NDArray[np.int32] | None:
-        """Return the best selection of the worker's group when it beats the worker's own score strictly, else None."""
+        """Return the best selection of the worker's group when it beats the worker's own score strictly, else None.
+
+        Call only after an exchange that did not end the solve: before it, no group has a best selection yet.
+        """
         group = self._group_per_worker[worker_index]
         if self._best_score_per_group[group] > own_score:
             return self._best_selection_per_group[group]
@@ -85,12 +88,14 @@ class WorkerGroupTracker:
     #  Helpers
     # --------------------------------------------------------------------------
     def _dissolve_worst_group(self) -> None:
-        """Dissolve the group with the worst best score, and move each of its workers to a remaining group.
+        """Dissolve the group whose best score is the lowest, and move each of its workers to a remaining group.
 
-        Ties between worst groups go to the lowest group index. Each freed worker, in worker order,
-        joins the best-scoring group among the smallest remaining ones, so every placement sees the
-        sizes that the previous one produced. Dropping the dissolved group's best selection never
-        loses the partition's best score, because every remaining group's best is at least as good.
+        Ties between the lowest groups go to the lowest group index. Each freed worker, in worker
+        order, joins the best-scoring group among the smallest remaining ones, counting the workers
+        that earlier placements added.
+
+        Dropping the dissolved group's best selection never loses the partition's best score,
+        because every remaining group's best is at least as good.
         """
         worst_group = min(self._best_score_per_group, key=lambda group: (self._best_score_per_group[group], group))
         del self._best_score_per_group[worst_group]

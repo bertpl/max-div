@@ -1,20 +1,22 @@
 """A snapshot exchanger lets the workers of 1 exchange partition swap their snapshots behind a barrier.
 
+An exchange partition (see `ExchangePartition`) is a set of workers that exchange only among themselves.
+
 The parent process creates the exchanger before the workers spawn, and every worker of the
-partition inherits it at spawn, like the shared data matrices. At an exchange a worker writes its
-snapshot into shared memory, waits at the barrier until every worker of the partition has
-written, and reads all snapshots back. The exchanger knows nothing about groups.
+partition inherits it at spawn, like the shared data matrices. The exchanger knows nothing about
+groups. At an exchange a worker:
 
-The exchanger alternates between 2 buffers, so 1 barrier is enough: a worker overwrites a buffer
-only 2 exchanges later, after it passed the next barrier, and every worker reaches that barrier
-only after it finished reading the buffer.
+1. writes its snapshot into shared memory;
+2. waits at the barrier until every worker of the partition has written;
+3. reads all snapshots back.
 
-Everything in shared memory is fixed-size, so it fits raw shared-memory arrays, one row per
-worker of the partition in each buffer:
+The exchanger alternates between 2 buffers, so that a fast worker cannot overwrite a snapshot that
+a slow worker is still reading, while each exchange needs only 1 barrier: a worker writes to the
+same buffer again only 2 exchanges later, after it passed the next exchange's barrier, and no
+worker reaches that barrier before it finished reading.
 
-- the score, as a float64 vector;
-- the progress fraction and the iterations per second, as 2 float64 values;
-- the selection, as an int32 vector of up to k indices, and its length.
+Everything in shared memory is fixed-size, so it fits raw shared-memory arrays, with 1 row per
+worker of the partition in each buffer.
 """
 
 from __future__ import annotations
@@ -44,7 +46,7 @@ class SnapshotExchanger:
         """Allocate the shared memory and the barrier; call in the parent, before the workers spawn.
 
         Args:
-            context: the multiprocessing context that the workers spawn from.
+            context: the workers' multiprocessing context.
             worker_indices: the workers of the partition, in worker order.
             k: the largest selection that a snapshot can hold.
             score_length: the number of components in the workers' score tuples.
@@ -52,7 +54,7 @@ class SnapshotExchanger:
         self._worker_indices = list(worker_indices)
         self._k = k
         self._score_length = score_length
-        n_rows = 2 * len(self._worker_indices)  # 2 buffers of 1 row per worker
+        n_rows = 2 * len(self._worker_indices)  # the arrays hold 2 buffers of 1 row per worker
         self._scores = context.Array("d", n_rows * score_length, lock=False)
         self._progress_and_speeds = context.Array("d", n_rows * 2, lock=False)
         self._selections = context.Array("i", n_rows * k, lock=False)
@@ -66,7 +68,7 @@ class SnapshotExchanger:
     def exchange(self, worker_index: int, snapshot: WorkerSnapshot) -> dict[int, WorkerSnapshot]:
         """Hand in the worker's snapshot, and return the snapshot of every worker of the partition.
 
-        Blocks until every worker of the partition has handed in its snapshot for this exchange.
+        The call blocks until every worker of the partition has handed in its snapshot for this exchange.
 
         Args:
             worker_index: the worker that hands in the snapshot.
@@ -102,7 +104,7 @@ class SnapshotExchanger:
         }
 
     def break_barrier(self) -> None:
-        """Break the barrier, so that every worker waiting at it, or arriving at it later, gets a `BrokenBarrierError`."""
+        """Break the barrier: every worker that waits at it, or arrives at it later, gets a `BrokenBarrierError`."""
         self._barrier.abort()
 
     # --------------------------------------------------------------------------

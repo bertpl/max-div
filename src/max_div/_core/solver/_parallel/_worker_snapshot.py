@@ -15,7 +15,7 @@ class WorkerSnapshot:
         selection: the worker's selection.
         progress_fraction: the worker's progress through its optimization step, 0 to 1.
         iters_per_second: the worker's iterations per second since its previous exchange, without
-            the time it waited for the other workers; 0 when it ran no iteration since then.
+            the time that it waited for the other workers; 0 when it ran no iteration since then.
     """
 
     score: tuple[float, ...]

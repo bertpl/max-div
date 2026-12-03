@@ -36,7 +36,10 @@ def _snapshots(progress_fraction: float, diversity_per_worker: dict[int, float])
 def _adopted(tracker: WorkerGroupTracker, worker: int, own_diversity: float) -> list[int] | None:
     """Return the selection that the worker would adopt, as a list, or None."""
     selection = tracker.selection_to_adopt(worker, (3.0, 1.0, own_diversity))
-    return None if selection is None else selection.tolist()
+    if selection is None:
+        return None
+    else:
+        return selection.tolist()
 
 
 # ==================================================================================================
@@ -49,67 +52,71 @@ def test_each_group_keeps_its_best_selection_and_members_adopt_it():
     tracker = WorkerGroupTracker(partition)
 
     # --- act --------------------------
-    tracker.record_exchange(_snapshots(0.1, {0: 0.2, 1: 0.5, 2: 0.1}))
+    tracker.apply_exchange(_snapshots(0.1, {0: 0.2, 1: 0.5, 2: 0.1}))
 
     # --- assert -----------------------
     assert _adopted(tracker, 0, own_diversity=0.2) == [1]
     assert _adopted(tracker, 1, own_diversity=0.5) is None  # its own selection is the group's best
-    assert _adopted(tracker, 2, own_diversity=0.1) is None  # alone in its group
+    assert _adopted(tracker, 2, own_diversity=0.1) is None  # worker 2 is alone in its group
 
 
-def test_a_group_best_changes_only_on_a_strictly_better_snapshot():
-    """An equal score does not replace the group's best, at a later exchange nor between members."""
+@pytest.mark.parametrize(
+    "later_diversity_per_worker, expected_adopted",
+    [
+        ({0: 0.3, 1: 0.5}, [0]),  # worker 1 equals the best, so the best stays
+        ({0: 0.3, 1: 0.7}, [1]),  # worker 1 beats the best strictly, so it becomes the best
+    ],
+)
+def test_a_group_best_changes_only_on_a_strictly_better_snapshot(
+    later_diversity_per_worker: dict[int, float], expected_adopted: list[int]
+):
+    """An equal score keeps the group's best, at a later exchange or between members; a better one replaces it."""
     # --- arrange ----------------------
     partition = ExchangePartition(initial_group_per_worker={0: 0, 1: 0}, merge_schedule=FixedGroupCount(1))
     tracker = WorkerGroupTracker(partition)
 
     # --- act --------------------------
-    tracker.record_exchange(_snapshots(0.1, {0: 0.5, 1: 0.5}))  # a tie between members goes to worker 0
-    tracker.record_exchange(_snapshots(0.2, {0: 0.3, 1: 0.5}))  # worker 1 equals the best, so the best stays
+    tracker.apply_exchange(_snapshots(0.1, {0: 0.5, 1: 0.5}))  # a tie between members goes to worker 0
+    tracker.apply_exchange(_snapshots(0.2, later_diversity_per_worker))
 
     # --- assert -----------------------
-    assert _adopted(tracker, 0, own_diversity=0.3) == [0]
-
-
-def test_a_better_snapshot_replaces_the_group_best():
-    """A member that beats the group's best strictly becomes the group's best."""
-    # --- arrange ----------------------
-    partition = ExchangePartition(initial_group_per_worker={0: 0, 1: 0}, merge_schedule=FixedGroupCount(1))
-    tracker = WorkerGroupTracker(partition)
-
-    # --- act --------------------------
-    tracker.record_exchange(_snapshots(0.1, {0: 0.5, 1: 0.2}))
-    tracker.record_exchange(_snapshots(0.2, {0: 0.5, 1: 0.7}))
-
-    # --- assert -----------------------
-    assert _adopted(tracker, 0, own_diversity=0.5) == [1]
+    assert _adopted(tracker, 0, own_diversity=0.3) == expected_adopted
 
 
 # ==================================================================================================
 #  Dissolutions
 # ==================================================================================================
-def test_no_group_dissolves_while_the_schedule_holds_the_count():
-    """At the start of the linear schedule, 4 workers keep 4 groups."""
+@pytest.mark.parametrize(
+    "progress_fraction, diversity_per_worker, expected_groups",
+    [
+        (0.1, {0: 0.1, 1: 0.2, 2: 0.3, 3: 0.4}, [0, 1, 2, 3]),  # 4 * 0.9 = 3.6 → 4 groups, none dissolves
+        (0.3, {0: 0.4, 1: 0.1, 2: 0.3, 3: 0.2}, [0, 0, 2, 3]),  # 4 * 0.7 = 2.8 → 3 groups
+        (0.8, {0: 0.1, 1: 0.4, 2: 0.2, 3: 0.3}, [1, 1, 1, 1]),  # 4 * 0.2 = 0.8 → 1 group, lowest first
+    ],
+)
+def test_groups_dissolve_lowest_first_until_their_count_matches_the_schedule(
+    progress_fraction: float, diversity_per_worker: dict[int, float], expected_groups: list[int]
+):
+    """An exchange dissolves as many groups as the schedule asks for, lowest best score first."""
     # --- arrange ----------------------
     tracker = _dynamic_tracker(4)
 
     # --- act --------------------------
-    tracker.record_exchange(_snapshots(0.1, {0: 0.1, 1: 0.2, 2: 0.3, 3: 0.4}))
+    tracker.apply_exchange(_snapshots(progress_fraction, diversity_per_worker))
 
     # --- assert -----------------------
-    assert [tracker.group_of(worker) for worker in range(4)] == [0, 1, 2, 3]
+    assert [tracker.group_of(worker) for worker in range(4)] == expected_groups
 
 
-def test_the_worst_group_dissolves_into_the_best_of_the_smallest_groups():
-    """Past the first merge, the group with the worst best dissolves, and its worker joins the best-scoring group."""
+def test_a_freed_worker_adopts_the_best_of_the_group_that_it_joins():
+    """Past the first merge, the worker of the dissolved group joins the best-scoring group and adopts its best."""
     # --- arrange ----------------------
     tracker = _dynamic_tracker(4)
 
     # --- act --------------------------
-    tracker.record_exchange(_snapshots(0.3, {0: 0.4, 1: 0.1, 2: 0.3, 3: 0.2}))  # 4 × 0.7 = 2.8 → 3 groups
+    tracker.apply_exchange(_snapshots(0.3, {0: 0.4, 1: 0.1, 2: 0.3, 3: 0.2}))  # 4 * 0.7 = 2.8 → 3 groups
 
     # --- assert -----------------------
-    assert [tracker.group_of(worker) for worker in range(4)] == [0, 0, 2, 3]
     assert _adopted(tracker, 1, own_diversity=0.1) == [0]
 
 
@@ -123,28 +130,16 @@ def test_freed_workers_spread_over_the_smallest_groups():
     tracker = WorkerGroupTracker(partition)
 
     # --- act --------------------------
-    tracker.record_exchange(_snapshots(0.5, {0: 0.1, 1: 0.1, 2: 0.3, 3: 0.2}))
+    tracker.apply_exchange(_snapshots(0.5, {0: 0.1, 1: 0.1, 2: 0.3, 3: 0.2}))
 
     # --- assert -----------------------
     assert [tracker.group_of(worker) for worker in range(4)] == [1, 2, 1, 2]
 
 
-def test_several_groups_dissolve_in_1_exchange_when_the_schedule_drops_by_several():
-    """An exchange late in the solve dissolves as many groups as the schedule asks for, worst first."""
-    # --- arrange ----------------------
-    tracker = _dynamic_tracker(4)
-
-    # --- act --------------------------
-    tracker.record_exchange(_snapshots(0.8, {0: 0.1, 1: 0.4, 2: 0.2, 3: 0.3}))  # 4 × 0.2 = 0.8 → 1 group
-
-    # --- assert -----------------------
-    assert [tracker.group_of(worker) for worker in range(4)] == [1, 1, 1, 1]
-
-
 @pytest.mark.parametrize(
     "diversity_per_worker, expected_groups",
     [
-        ({0: 0.2, 1: 0.2, 2: 0.5}, [2, 1, 2]),  # tied worst groups: the lowest group index dissolves
+        ({0: 0.2, 1: 0.2, 2: 0.5}, [2, 1, 2]),  # tied lowest groups: the lowest group index dissolves
         ({0: 0.5, 1: 0.5, 2: 0.1}, [0, 1, 0]),  # tied best targets of equal size: the lowest group index
     ],
 )
@@ -160,7 +155,7 @@ def test_ties_between_groups_go_to_the_lowest_group_index(
     tracker = WorkerGroupTracker(partition)
 
     # --- act --------------------------
-    tracker.record_exchange(_snapshots(0.4, diversity_per_worker))  # 3 × 0.6 = 1.8 → 2 groups
+    tracker.apply_exchange(_snapshots(0.4, diversity_per_worker))  # 3 * 0.6 = 1.8 → 2 groups
 
     # --- assert -----------------------
     assert [tracker.group_of(worker) for worker in range(3)] == expected_groups
@@ -173,14 +168,14 @@ def test_an_exchange_at_full_progress_ends_the_solve_and_changes_nothing():
     """When any worker's budget is spent, the exchange ends the solve, without new bests or dissolutions."""
     # --- arrange ----------------------
     tracker = _dynamic_tracker(2)
-    tracker.record_exchange(_snapshots(0.1, {0: 0.1, 1: 0.2}))
+    tracker.apply_exchange(_snapshots(0.1, {0: 0.1, 1: 0.2}))
 
     # --- act --------------------------
     snapshot_per_worker = _snapshots(0.9, {0: 0.9, 1: 0.2})
     snapshot_per_worker[1] = WorkerSnapshot(
         score=(3.0, 1.0, 0.2), selection=np.array([1], dtype=np.int32), progress_fraction=1.0, iters_per_second=1.0
     )
-    tracker.record_exchange(snapshot_per_worker)
+    tracker.apply_exchange(snapshot_per_worker)
 
     # --- assert -----------------------
     assert tracker.is_solve_over
@@ -194,7 +189,7 @@ def test_the_solve_is_not_over_before_an_exchange_at_full_progress():
     tracker = _dynamic_tracker(2)
 
     # --- act --------------------------
-    tracker.record_exchange(_snapshots(0.99, {0: 0.1, 1: 0.2}))
+    tracker.apply_exchange(_snapshots(0.99, {0: 0.1, 1: 0.2}))
 
     # --- assert -----------------------
     assert not tracker.is_solve_over
