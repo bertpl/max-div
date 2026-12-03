@@ -1,14 +1,16 @@
 """An exchange interval rule gives the number of iterations between 2 exchanges of a parallel solve's workers.
 
-Every worker of an exchange partition evaluates the rule on the same snapshots, so all reach the
-same interval and meet at the same iteration count. The rule depends on the budget type:
+Every worker of an exchange partition (see `ExchangePartition`) evaluates the rule on the same
+snapshots (see `WorkerSnapshot`), so all reach the same interval and meet at the same iteration
+count. The rule depends on the budget type:
 
 - **iteration budget:** the rule ignores the snapshots' speeds, so the results do not depend on how
   fast each worker runs;
-- **time budget:** the rule follows the slowest worker's speed.
+- **time budget:** the rule sets each interval to the iterations that the slowest worker runs in
+  `SECONDS_BETWEEN_EXCHANGES` seconds.
 
-A solve's quality depends on the number of exchanges that it makes, under both budget types, not on
-the time between them.
+A solve's quality depends on its number of exchanges, under both budget types, not on the time
+between them.
 """
 
 from abc import ABC, abstractmethod
@@ -18,15 +20,16 @@ from max_div._core.solver._duration import TargetDuration, TargetIterationCount
 
 from ._worker_snapshot import WorkerSnapshot
 
-# The fewest iterations between 2 exchanges under any budget. Smaller intervals do not improve
-# quality, and the time that workers spend waiting for each other grows as the interval shrinks.
+# Every interval between 2 exchanges is at least this many iterations, under any budget. Smaller
+# intervals do not improve quality, and the time that workers spend waiting for each other grows as
+# the interval shrinks.
 MIN_ITERATIONS_BETWEEN_EXCHANGES = 10
 
-# The number of exchanges that a solve on an iteration budget makes: twice the smallest number that
-# reaches the quality of more frequent exchanges.
+# A solve on an iteration budget makes this many exchanges: twice the smallest number that reaches
+# the quality of more frequent exchanges.
 EXCHANGES_PER_ITERATION_BUDGET = 1_500
 
-# The time between 2 exchanges under a time budget, in seconds.
+# Under a time budget, 2 exchanges are this many seconds apart.
 SECONDS_BETWEEN_EXCHANGES = 0.05
 
 
@@ -49,7 +52,10 @@ class ExchangeIntervalRule(ABC):
     # --------------------------------------------------------------------------
     @staticmethod
     def for_budget(duration: TargetDuration) -> "ExchangeIntervalRule":
-        """Return the rule for an optimization step of the given duration: fixed for iterations, else adaptive."""
+        """Return the rule for an optimization step of the given duration.
+
+        That is the fixed rule for an iteration budget, and the speed-adaptive rule otherwise.
+        """
         if isinstance(duration, TargetIterationCount):
             return FixedExchangeIntervalRule(round(duration.value()))
         else:
@@ -84,9 +90,6 @@ class SpeedAdaptiveExchangeIntervalRule(ExchangeIntervalRule):
         return MIN_ITERATIONS_BETWEEN_EXCHANGES
 
     def next_interval(self, snapshot_per_worker: Mapping[int, WorkerSnapshot]) -> int:
-        """Return the iterations that the slowest worker runs in `SECONDS_BETWEEN_EXCHANGES` seconds.
-
-        The interval is at least `MIN_ITERATIONS_BETWEEN_EXCHANGES`.
-        """
+        """Return the iterations that the slowest worker runs in `SECONDS_BETWEEN_EXCHANGES` seconds."""
         slowest_iters_per_second = min(snapshot.iters_per_second for snapshot in snapshot_per_worker.values())
         return max(MIN_ITERATIONS_BETWEEN_EXCHANGES, int(SECONDS_BETWEEN_EXCHANGES * slowest_iters_per_second))

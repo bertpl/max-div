@@ -1,4 +1,4 @@
-"""A worker snapshot is what a worker shows the other workers of its exchange partition at an exchange."""
+"""A worker snapshot carries a worker's state to the other workers of its exchange partition at an exchange."""
 
 from dataclasses import dataclass
 
@@ -12,10 +12,10 @@ class WorkerSnapshot:
 
     Args:
         score: the worker's score, as `Score.as_tuple()` orders it.
-        selection: the worker's selection.
+        selection: the selection that `score` belongs to.
         progress_fraction: the worker's progress through its optimization step, 0 to 1.
         iters_per_second: the worker's iterations per second since its previous exchange, without
-            the time that it waited for the other workers; 0 when it ran no iteration since then.
+            its waiting time at the barrier; 0 when it ran no iteration since then.
     """
 
     score: tuple[float, ...]

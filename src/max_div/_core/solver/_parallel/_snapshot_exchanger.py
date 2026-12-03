@@ -1,4 +1,4 @@
-"""A snapshot exchanger lets the workers of 1 exchange partition swap their snapshots behind a barrier.
+"""A snapshot exchanger lets the workers of 1 exchange partition swap their snapshots at a barrier.
 
 An exchange partition (see `ExchangePartition`) is a set of workers that exchange only among themselves.
 
@@ -11,12 +11,11 @@ groups. At an exchange a worker:
 3. reads all snapshots back.
 
 The exchanger alternates between 2 buffers, so that a fast worker cannot overwrite a snapshot that
-a slow worker is still reading, while each exchange needs only 1 barrier: a worker writes to the
-same buffer again only 2 exchanges later, after it passed the next exchange's barrier, and no
-worker reaches that barrier before it finished reading.
+a slow worker is still reading, and each exchange still needs only 1 barrier:
 
-Everything in shared memory is fixed-size, so it fits raw shared-memory arrays, with 1 row per
-worker of the partition in each buffer.
+- a worker writes to the same buffer again only 2 exchanges later, after it has passed the barrier
+  of the exchange in between;
+- every worker finishes reading that buffer before it reaches that barrier.
 """
 
 from __future__ import annotations
@@ -48,13 +47,15 @@ class SnapshotExchanger:
         Args:
             context: the workers' multiprocessing context.
             worker_indices: the workers of the partition, in worker order.
-            k: the largest selection that a snapshot can hold.
+            k: the largest number of items in a snapshot's selection.
             score_length: the number of components in the workers' score tuples.
         """
         self._worker_indices = list(worker_indices)
         self._k = k
         self._score_length = score_length
-        n_rows = 2 * len(self._worker_indices)  # the arrays hold 2 buffers of 1 row per worker
+        # A snapshot has a fixed size (a selection holds at most k items), so raw shared-memory arrays fit;
+        # each array holds 2 buffers of 1 row per worker.
+        n_rows = 2 * len(self._worker_indices)
         self._scores = context.Array("d", n_rows * score_length, lock=False)
         self._progress_and_speeds = context.Array("d", n_rows * 2, lock=False)
         self._selections = context.Array("i", n_rows * k, lock=False)
@@ -71,7 +72,7 @@ class SnapshotExchanger:
         The call blocks until every worker of the partition has handed in its snapshot for this exchange.
 
         Args:
-            worker_index: the worker that hands in the snapshot.
+            worker_index: the worker that hands in the snapshot; one of the `worker_indices` of the constructor.
             snapshot: the worker's snapshot.
 
         Returns:

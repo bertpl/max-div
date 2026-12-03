@@ -70,7 +70,7 @@ def test_each_group_keeps_its_best_selection_and_members_adopt_it():
 def test_a_group_best_changes_only_on_a_strictly_better_snapshot(
     later_diversity_per_worker: dict[int, float], expected_adopted: list[int]
 ):
-    """An equal score keeps the group's best, at a later exchange or between members; a better one replaces it."""
+    """An equal score keeps a group's best, also between workers of 1 group; a strictly better score replaces it."""
     # --- arrange ----------------------
     partition = ExchangePartition(initial_group_per_worker={0: 0, 1: 0}, merge_schedule=FixedGroupCount(1))
     tracker = WorkerGroupTracker(partition)
@@ -140,7 +140,7 @@ def test_freed_workers_spread_over_the_smallest_groups():
     "diversity_per_worker, expected_groups",
     [
         ({0: 0.2, 1: 0.2, 2: 0.5}, [2, 1, 2]),  # tied lowest groups: the lowest group index dissolves
-        ({0: 0.5, 1: 0.5, 2: 0.1}, [0, 1, 0]),  # tied best targets of equal size: the lowest group index
+        ({0: 0.5, 1: 0.5, 2: 0.1}, [0, 1, 0]),  # tied best targets of equal size: the lowest group index wins
     ],
 )
 def test_ties_between_groups_go_to_the_lowest_group_index(
@@ -169,12 +169,12 @@ def test_an_exchange_at_full_progress_ends_the_solve_and_changes_nothing():
     # --- arrange ----------------------
     tracker = _dynamic_tracker(2)
     tracker.apply_exchange(_snapshots(0.1, {0: 0.1, 1: 0.2}))
-
-    # --- act --------------------------
     snapshot_per_worker = _snapshots(0.9, {0: 0.9, 1: 0.2})
     snapshot_per_worker[1] = WorkerSnapshot(
         score=(3.0, 1.0, 0.2), selection=np.array([1], dtype=np.int32), progress_fraction=1.0, iters_per_second=1.0
     )
+
+    # --- act --------------------------
     tracker.apply_exchange(snapshot_per_worker)
 
     # --- assert -----------------------

@@ -33,16 +33,13 @@ def test_the_rule_for_a_budget_follows_the_budget_type():
     [
         (1_500_000, 1_000),
         (16_000, 10),  # 16_000 // 1_500 = 10
-        (20_000, 13),  # 20_000 // 1_500 = 13.3, rounded down
+        (20_000, 13),  # 20_000 / 1_500 = 13.3, rounded down
         (100, MIN_ITERATIONS_BETWEEN_EXCHANGES),
         (1, MIN_ITERATIONS_BETWEEN_EXCHANGES),
     ],
 )
 def test_the_fixed_interval_is_the_budget_over_1500_at_least_the_lower_bound(n_iterations: int, expected_interval: int):
-    """The fixed rule spreads EXCHANGES_PER_ITERATION_BUDGET exchanges over the budget, with a minimum interval.
-
-    The minimum is MIN_ITERATIONS_BETWEEN_EXCHANGES.
-    """
+    """The fixed rule spreads EXCHANGES_PER_ITERATION_BUDGET exchanges over the budget, with a minimum interval."""
     # --- arrange ----------------------
     rule = ExchangeIntervalRule.for_budget(iterations(n_iterations))
 
@@ -57,16 +54,13 @@ def test_the_fixed_interval_is_the_budget_over_1500_at_least_the_lower_bound(n_i
         ((8_000.0, 2_000.0, 5_000.0), 100),  # the slowest worker: 0.05 s * 2,000 iterations/s
         ((10_000.0, 10_000.0), 500),
         ((150.0, 10_000.0), MIN_ITERATIONS_BETWEEN_EXCHANGES),  # 0.05 s * 150 = 7.5
-        ((0.0, 3_000.0), MIN_ITERATIONS_BETWEEN_EXCHANGES),  # a worker that ran no iteration
+        ((0.0, 3_000.0), MIN_ITERATIONS_BETWEEN_EXCHANGES),  # worker 0 ran no iteration
     ],
 )
 def test_the_adaptive_interval_is_the_slowest_worker_s_iterations_in_0_05_s(
     iters_per_second: tuple[float, ...], expected_interval: int
 ):
-    """The adaptive rule fits the slowest worker's iterations into SECONDS_BETWEEN_EXCHANGES, with a minimum interval.
-
-    The minimum is MIN_ITERATIONS_BETWEEN_EXCHANGES.
-    """
+    """The adaptive rule fits the slowest worker's iterations into SECONDS_BETWEEN_EXCHANGES, with a minimum."""
     # --- arrange ----------------------
     rule = ExchangeIntervalRule.for_budget(seconds(10))
 

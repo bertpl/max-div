@@ -1,4 +1,4 @@
-"""A worker group tracker holds the groups of 1 exchange partition during a solve, and applies the rules of an exchange.
+"""A worker group tracker holds the groups of 1 exchange partition, and updates and merges them at each exchange.
 
 Every worker of a partition holds its own tracker in its own memory, without shared memory or
 locks. At each exchange every tracker receives the same snapshots and makes the same changes, so
@@ -20,10 +20,10 @@ class WorkerGroupTracker:
     # --------------------------------------------------------------------------
     #  Constructor
     # --------------------------------------------------------------------------
-    def __init__(self, partition: ExchangePartition) -> None:
-        """Start from the partition's initial groups, with no best selection yet."""
-        self._merge_schedule = partition.merge_schedule
-        self._group_per_worker: dict[int, int] = dict(partition.initial_group_per_worker)
+    def __init__(self, exchange_partition: ExchangePartition) -> None:
+        """Start from the exchange partition's initial groups, with no best selection yet."""
+        self._merge_schedule = exchange_partition.merge_schedule
+        self._group_per_worker: dict[int, int] = dict(exchange_partition.initial_group_per_worker)
         self._best_score_per_group: dict[int, tuple[float, ...]] = {}
         self._best_selection_per_group: dict[int, NDArray[np.int32]] = {}
         self._is_solve_over = False
@@ -35,13 +35,13 @@ class WorkerGroupTracker:
         """Apply the rules of 1 exchange to the snapshots of every worker of the partition.
 
         The exchange's furthest progress, the largest progress fraction among the snapshots, is
-        the same in every tracker of the partition, and drives the merge schedule:
+        the same in every tracker of the partition, and sets the group count that the merge schedule asks for:
 
         - at a furthest progress of 1 the solve is over for the partition, and nothing else
           changes, so the last exchange of a solve never regroups a worker;
-        - otherwise a member's snapshot replaces its group's best when it beats that best strictly,
-          ties between members going to the lowest worker index, and then groups dissolve until
-          their count matches the merge schedule.
+        - otherwise each worker's snapshot replaces its group's best when the snapshot's score beats
+          that best strictly, and among workers of 1 group with equal scores the lowest worker index
+          wins; then groups dissolve until their count matches the merge schedule.
 
         Args:
             snapshot_per_worker: the snapshot of each worker of the partition, by worker index.
@@ -49,20 +49,19 @@ class WorkerGroupTracker:
         furthest_progress_fraction = max(snapshot.progress_fraction for snapshot in snapshot_per_worker.values())
         if furthest_progress_fraction >= 1.0:
             self._is_solve_over = True
-            return
+        else:
+            # --- update each group's best -------
+            for worker in sorted(snapshot_per_worker):
+                snapshot = snapshot_per_worker[worker]
+                group = self._group_per_worker[worker]
+                if (group not in self._best_score_per_group) or (snapshot.score > self._best_score_per_group[group]):
+                    self._best_score_per_group[group] = snapshot.score
+                    self._best_selection_per_group[group] = snapshot.selection
 
-        # --- update each group's best -----------
-        for worker in sorted(snapshot_per_worker):
-            snapshot = snapshot_per_worker[worker]
-            group = self._group_per_worker[worker]
-            if (group not in self._best_score_per_group) or (snapshot.score > self._best_score_per_group[group]):
-                self._best_score_per_group[group] = snapshot.score
-                self._best_selection_per_group[group] = snapshot.selection
-
-        # --- merge groups as scheduled ----------
-        target_group_count = self._merge_schedule.group_count(furthest_progress_fraction)
-        while len(self._best_score_per_group) > target_group_count:
-            self._dissolve_worst_group()
+            # --- merge groups as scheduled ------
+            target_group_count = self._merge_schedule.group_count(furthest_progress_fraction)
+            while len(self._best_score_per_group) > target_group_count:
+                self._dissolve_worst_group()
 
     @property
     def is_solve_over(self) -> bool:
@@ -76,7 +75,8 @@ class WorkerGroupTracker:
     def selection_to_adopt(self, worker_index: int, own_score: tuple[float, ...]) -> NDArray[np.int32] | None:
         """Return the best selection of the worker's group when it beats the worker's own score strictly, else None.
 
-        Call only after an exchange that did not end the solve: before it, no group has a best selection yet.
+        Call only after an exchange that did not end the solve: before the first exchange, no group has a best
+        selection yet. The returned array is the tracker's own; copy it before changing it.
         """
         group = self._group_per_worker[worker_index]
         if self._best_score_per_group[group] > own_score:
@@ -90,9 +90,9 @@ class WorkerGroupTracker:
     def _dissolve_worst_group(self) -> None:
         """Dissolve the group whose best score is the lowest, and move each of its workers to a remaining group.
 
-        Ties between the lowest groups go to the lowest group index. Each freed worker, in worker
-        order, joins the best-scoring group among the smallest remaining ones, counting the workers
-        that earlier placements added.
+        When several groups share the lowest best score, the one with the lowest group index
+        dissolves. Each freed worker, in worker order, joins the best-scoring group among the smallest
+        remaining ones; a group's size includes the freed workers that already joined it.
 
         Dropping the dissolved group's best selection never loses the partition's best score,
         because every remaining group's best is at least as good.

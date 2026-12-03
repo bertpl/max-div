@@ -3,7 +3,7 @@
 A worker group is a set of workers that share their best selection at every exchange.
 
 A worker only exchanges with the workers that it can ever share a group with; those workers form an
-**exchange partition**, and each partition exchanges behind its own barrier, so no worker waits for
+**exchange partition**, and each partition synchronizes its exchanges at its own barrier, so no worker waits for
 a worker that it never exchanges with:
 
 - a **dynamic** grouping starts every worker in its own group and merges the groups over the solve
@@ -58,7 +58,7 @@ class WorkerGrouping:
         """Return a fixed grouping: 1 partition per group, each group keeping the same workers for the whole solve.
 
         Args:
-            group_sizes: the size of each group, as consecutive runs over the worker order.
+            group_sizes: the size of each group; each group takes the next `size` workers in worker order.
 
         Raises:
             ValueError: If a group is empty.
@@ -80,7 +80,7 @@ class WorkerGrouping:
 
 @dataclass(frozen=True)
 class ExchangePartition:
-    """An exchange partition is a set of workers that exchange only among themselves, with their groups' merge schedule.
+    """An exchange partition holds workers that exchange only among themselves, and their groups' merge schedule.
 
     Args:
         initial_group_per_worker: each worker's group at the start, by worker index, in worker
