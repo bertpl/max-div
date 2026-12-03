@@ -247,12 +247,7 @@ class OptimizationStep(SolverStep[OptimizationStrategy]):
 
             # --- do n iterations ----------------
             n_iters = self._determine_n_iterations(progress, next_checkpoint_iter_count, batch_seconds)
-            self._strategy.perform_n_iterations(
-                state=state,
-                n_iters=n_iters,
-                current_progress_frac=progress.fraction,
-                progress_frac_per_iter=progress.est_progress_fraction_per_iter,
-            )
+            self._strategy.perform_n_iterations(state=state, n_iters=n_iters, progress=progress)
 
             # --- report progress to tracker -----
             tracker.report_iterations_done(n_iters)

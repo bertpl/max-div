@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from max_div._core._utils import ALMOST_ONE_F32
 from max_div._core.jit import lazy_njit
 from max_div._core.solver._parameters import (
     AdaptiveSampler,
@@ -19,6 +18,7 @@ from max_div._core.solver._strategies._base import StrategyBase
 if TYPE_CHECKING:
     from numpy.typing import NDArray
 
+    from max_div._core.solver._duration import Progress
     from max_div._core.solver._solver_state import SolverState
 
     from ._optim_guided_swaps import OptimGuidedSwaps
@@ -140,53 +140,45 @@ class OptimizationStrategy(StrategyBase, ABC):
     # --------------------------------------------------------------------------
     #  Main API
     # --------------------------------------------------------------------------
-    def perform_n_iterations(
-        self, state: SolverState, n_iters: int, current_progress_frac: float, progress_frac_per_iter: float
-    ) -> None:
+    def perform_n_iterations(self, state: SolverState, n_iters: int, progress: Progress) -> None:
         """Perform n iterations of the optimization strategy, modifying the solver state in-place.
 
         Args:
             state: (SolverState) current solver state to be modified and used to extract properties
                 of current state.
-            n_iters: (int) number of iterations to perform.
-            current_progress_frac: (float) fraction in [0.0, 1.0] indicating current overall progress through total
-                duration (iterations or time) configured for this SolverStep.
-            progress_frac_per_iter: (float) fraction in [0.0, 1.0] indicating how much progress each iteration
-                contributes towards the total duration configured for this SolverStep.
-                For time-based solver step configurations, this can be an estimate.
+            n_iters: (int) number of iterations to perform; must not exceed `progress.est_n_iters_remaining`,
+                so that the progress fraction of every iteration stays below 1.
+            progress: (Progress) the step's progress, read right before these iterations; the i-th
+                iteration, counted from 0, sees the progress fraction `progress.est_fraction_after(i)`.
         """
         # --- prep -------------------------------
-        if n_iters > 1:
-            progress_frac_per_iter = min(
-                progress_frac_per_iter,
-                float(ALMOST_ONE_F32 * (1.0 - current_progress_frac) / (n_iters - 1)),
-            )  # ensure we never progress beyond 1.0
         has_scheduled_params = self.has_scheduled_params
         has_sampled_params = self.has_sampled_params
 
         # --- main loop --------------------------
-        for _ in range(n_iters):
+        for i_iter in range(n_iters):
+            # the fraction is computed per iteration, not accumulated, so it does not depend on how the step splits its
+            # iterations over calls to this method
+            progress_frac = progress.est_fraction_after(i_iter)
+
             # --- update dynamic parameters ------
             if has_scheduled_params:
-                param_values = _evaluate_schedules(self.scheduled_param_configs, current_progress_frac)
+                param_values = _evaluate_schedules(self.scheduled_param_configs, progress_frac)
                 for param_name, param_value in zip(self.scheduled_param_names, param_values):
                     setattr(self, param_name, param_value)
             if has_sampled_params:
                 for param_name, sampler in self.sampled_params.items():
                     param_value = sampler.new_sample()
                     setattr(self, param_name, param_value)
-            self.ignore_infeasible_diversity = current_progress_frac <= self.ignore_infeasible_diversity_up_to_fraction
+            self.ignore_infeasible_diversity = progress_frac <= self.ignore_infeasible_diversity_up_to_fraction
 
             # --- execute iteration --------------
-            success = self._perform_single_iteration(state, current_progress_frac)
+            success = self._perform_single_iteration(state, progress_frac)
 
             # --- inform samplers of success/failure ---
             if has_sampled_params:
                 for sampler in self.sampled_params.values():
                     sampler.feedback(success)
-
-            # --- update progress ----------------
-            current_progress_frac += progress_frac_per_iter
 
     @abstractmethod
     def _perform_single_iteration(self, state: SolverState, progress_frac: float) -> bool:

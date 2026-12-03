@@ -5,6 +5,7 @@ import pytest
 
 from max_div._core.benchmark_problems import BenchmarkProblemFactory
 from max_div._core.metrics import DiversityMetric
+from max_div._core.solver._duration import iterations
 from max_div._core.solver._parameters import ParameterSchedule, linear
 from max_div._core.solver._solver_state import SolverState
 from max_div._core.solver._solver_step import InitializationStep
@@ -95,8 +96,7 @@ def test_optim_guided_swaps(
     optim_strategy.perform_n_iterations(
         state=solver_state,
         n_iters=n_iterations,
-        current_progress_frac=0.0,
-        progress_frac_per_iter=1e-6,  # dummy value
+        progress=iterations(n_iterations).track().get_progress(),
     )
 
     # --- assert -----------------------

@@ -405,6 +405,53 @@ def test_progress_update_tqdm():
     assert pbar.total == progress.tqdm_n_total
 
 
+@pytest.mark.parametrize(
+    "iter_count, est_n_iters_remaining, n_more_iters, expected_fraction",
+    [
+        (0, 100, 0, 0.0),
+        (30, 70, 10, 0.4),
+        (30, 70, 69, 0.99),
+        (0, 0, 0, 0.0),  # a time budget ran out before the first iteration
+    ],
+)
+def test_progress_est_fraction_after(
+    iter_count: int, est_n_iters_remaining: int, n_more_iters: int, expected_fraction: float
+):
+    """The fraction is (iterations done + `n_more_iters`) ÷ the estimated total, or 0 when none are done or remain."""
+    # --- arrange ----------------------
+    progress = Progress(
+        tqdm_n_total=ANY,
+        fraction=ANY,
+        iter_count=iter_count,
+        est_n_iters_remaining=est_n_iters_remaining,
+        est_iters_per_second=ANY,
+    )
+
+    # --- act --------------------------
+    fraction = progress.est_fraction_after(n_more_iters)
+
+    # --- assert -----------------------
+    assert fraction == pytest.approx(expected_fraction)
+
+
+@pytest.mark.parametrize("batch_sizes", [[1000], [1, 999], [7, 300, 693], [499, 1, 500]])
+def test_progress_est_fraction_after_independent_of_batches(batch_sizes: list[int]):
+    """Under an iteration budget, an iteration's progress fraction is its index ÷ the budget, whatever the batches."""
+    # --- arrange ----------------------
+    n_iters_total = sum(batch_sizes)
+    tracker = iterations(n_iters_total).track()
+
+    # --- act --------------------------
+    fractions = []
+    for batch_size in batch_sizes:
+        progress = tracker.get_progress()
+        fractions.extend(progress.est_fraction_after(i_iter) for i_iter in range(batch_size))
+        tracker.report_iterations_done(batch_size)
+
+    # --- assert -----------------------
+    assert fractions == [i_iter / n_iters_total for i_iter in range(n_iters_total)]
+
+
 # ==================================================================================================
 #  Elapsed
 # ==================================================================================================
