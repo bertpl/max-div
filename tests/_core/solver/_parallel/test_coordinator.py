@@ -1,5 +1,4 @@
 import copy
-import multiprocessing
 import sys
 import threading
 
@@ -8,20 +7,18 @@ import numpy as np
 from max_div._core.metrics import DistanceMetric, DiversityMetric
 from max_div._core.problem import MaxDivProblem
 from max_div._core.solver._builders import MaxDivSolverBuilder
-from max_div._core.solver._duration import Elapsed, iterations
+from max_div._core.solver._duration import Elapsed, TargetDuration, iterations, seconds
 from max_div._core.solver._parallel import (
     ExchangeIntervalRule,
-    SnapshotExchanger,
     WorkerCoordinator,
     WorkerGrouping,
-    WorkerGroupTracker,
 )
 from max_div._core.solver._presets import SolverPreset
 from max_div._core.solver._progress_reporting import Verbosity
 from max_div._core.solver._solver_state import SolverState
 from tests._core.solver.objectives import full_matrix_reader, simple_objective
 
-_CONTEXT = multiprocessing.get_context("spawn")
+_ITERATION_BUDGET = iterations(100)
 _ELAPSED = Elapsed(t_elapsed_sec=1.0, n_iterations=20)
 
 
@@ -39,25 +36,16 @@ def _state_with(indices: list[int]) -> SolverState:
     return state
 
 
-def _coordinators(group_sizes: list[int], n_iterations: int = 100, score_length: int = 3) -> list[WorkerCoordinator]:
-    """Return 1 coordinator per worker of a fixed grouping, as the parallel solver builds them, on an iteration budget.
+def _coordinators(
+    group_sizes: list[int], budget: TargetDuration = _ITERATION_BUDGET, score_length: int = 3
+) -> list[WorkerCoordinator]:
+    """Return 1 coordinator per worker of a fixed grouping, as the parallel solver builds them.
 
     The default score length is that of `_state_with`'s states.
     """
-    coordinators = []
-    for exchange_partition in WorkerGrouping.fixed(group_sizes).partitions:
-        worker_indices = list(exchange_partition.initial_group_per_worker)
-        snapshot_exchanger = SnapshotExchanger(_CONTEXT, worker_indices, k=5, score_length=score_length)
-        coordinators.extend(
-            WorkerCoordinator(
-                worker_index,
-                snapshot_exchanger,
-                WorkerGroupTracker(exchange_partition),
-                ExchangeIntervalRule.for_budget(iterations(n_iterations)),
-            )
-            for worker_index in worker_indices
-        )
-    return coordinators
+    return WorkerCoordinator.for_each_worker(
+        WorkerGrouping.fixed(group_sizes), ExchangeIntervalRule.for_budget(budget), k=5, score_length=score_length
+    )
 
 
 def _builder() -> MaxDivSolverBuilder:
@@ -150,6 +138,21 @@ def test_a_broken_barrier_lets_the_worker_finish_its_budget_alone():
     assert coordinator.is_solve_over
 
 
+def test_the_speed_counts_the_iterations_since_the_interval_started(fake_clock):
+    """Under a time budget the next interval follows the speed since the last exchange; no elapsed time gives 0."""
+    # --- arrange ----------------------
+    (coordinator,) = _coordinators([1], seconds(10.0))
+    state = _state_with([0, 3, 5])
+    coordinator.iters_until_exchange(0)  # the first batch starts the interval's clock
+
+    # --- act / assert -----------------
+    fake_clock.advance(0.01)
+    coordinator.after_batch(state, 0.1, 10, _ELAPSED)  # 10 iterations in 0.01 s: 1,000 per second
+    assert coordinator.iters_until_exchange(10) == 50  # 0.05 s at 1,000 iterations per second
+    coordinator.after_batch(state, 0.2, 60, _ELAPSED)  # the clock did not move: no speed is measured
+    assert coordinator.iters_until_exchange(60) == 10
+
+
 def test_the_coordinator_reports_its_worker_and_group():
     """A coordinator names its worker and the group that its tracker holds the worker in."""
     # --- arrange / act ----------------
@@ -167,7 +170,7 @@ def test_a_worker_alone_in_its_partition_searches_as_a_single_solve():
     """A worker that exchanges only with itself reaches exactly the selection that solving alone gives."""
     # --- arrange ----------------------
     _, config = _builder().prepare_storage_and_config()
-    (coordinator,) = _coordinators([1], n_iterations=60, score_length=2 + len(config.diversity_objectives))
+    (coordinator,) = _coordinators([1], iterations(60), score_length=2 + len(config.diversity_objectives))
 
     # --- act --------------------------
     with_coordinator = _solve_with(coordinator)
