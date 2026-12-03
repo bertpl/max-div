@@ -312,7 +312,8 @@ solver at least `10 * k` to `100 * k` iterations.
 ## Reproducibility
 
 A solve on an iteration budget is deterministic for a given seed: it returns the same selection
-every time on the same machine and installed versions. On a time budget, how many iterations fit
+every time on the same machine, with the same installed versions and the same
+[distance storage](concepts/distance_storage.md#reproducibility) type. On a time budget, how many iterations fit
 depends on the machine's load, so results can differ between runs. Change the seed to get different
 solutions:
 
@@ -325,7 +326,7 @@ solver = (
 )
 ```
 
-The same holds for a parallel solve; see [Seeds and reproducibility](concepts/parallel_solving.md#seeds-and-reproducibility).
+The same holds for a parallel solve on an iteration budget; see [Seeds and reproducibility](concepts/parallel_solving.md#seeds-and-reproducibility).
 
 Solving several times with different seeds and keeping the best result is a simple way to improve
 quality; [`ParallelMaxDivSolverBuilder`](concepts/parallel_solving.md) does exactly that, running the seeds at
