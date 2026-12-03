@@ -8,10 +8,11 @@ processes but not N copies of that data.
 On Linux the workers' shared copy of the distances lives in `/dev/shm`, which a default Docker container limits to 64 MB; give such a container a larger `--shm-size`.
 
 The workers form **[worker groups](glossary.md#worker-group)** — the parallel-metaheuristics
-literature calls them *islands*: within a group, every worker adopts the best selection any
-member has found so far, exchanged many times per second while solving; groups never communicate
-with each other. Groups of one worker are fully independent. By default the
-grouping is **dynamic** — it evolves during the solve (described under
+literature calls them *islands*: within a group, the workers stop at fixed iteration counts to
+exchange selections (see [Exchanges](#exchanges)), and every worker adopts the best selection
+that any member has found so far; groups never communicate with each other.
+
+Groups of one worker are fully independent. By default the grouping is **dynamic** — it evolves during the solve (described under
 [Workers and Groups](#workers-and-groups)); `with_custom_worker_groups` keeps it fixed instead.
 
 ```python
@@ -73,11 +74,14 @@ workers' progress through the budget:
 - each decrease dissolves the group whose shared best selection scores worst, and its workers
   join the strongest groups still short a member — reinforcing searches that can still win.
 
-Each worker evaluates the schedule against its own progress, so the schedule works for time and
-iteration budgets alike:
+The workers evaluate the schedule together, at each exchange, against the progress of the
+furthest-ahead worker, so the schedule works for time and iteration budgets alike:
 
-- under a time budget, every worker sees nearly the same fraction;
-- under an iteration budget, the schedule follows whichever worker crosses each threshold first.
+- under an iteration budget, all workers exchange at the same iteration count, so every worker has
+  the same progress at an exchange;
+- under a time budget, the workers' iteration counts differ a little at an exchange, and the first
+  exchange at which any worker's time is up ends the solve for all of them, which cuts the others'
+  time short by at most 1 interval between exchanges, a fraction of a second.
 
 **Fixed grouping.** On the `with_custom_worker_groups` path the grouping never changes
 mid-solve. Without an explicit `n_groups`:
@@ -86,6 +90,27 @@ mid-solve. Without an explicit `n_groups`:
   the worker total; five workers or fewer form a single group);
 - a worker total that does not divide evenly over an explicit `n_groups` hands the extra workers
   to the first groups.
+
+**Exchanges.** Workers exchange selections at fixed iteration counts: each worker stops at such a
+count and waits until the other workers that take part in that exchange reach it too. A worker
+waits only for the workers that could ever end up in its group:
+{ #exchanges }
+
+- under the dynamic grouping, any 2 workers can end up in one group, so all workers wait for each
+  other at every exchange;
+- under a fixed grouping, each group waits only for its own workers, and a group of one never waits.
+
+A group therefore runs at the pace of its slowest worker, which matters most for a group whose
+workers run different presets, because an iteration of one preset can take longer than an
+iteration of another.
+
+A worker that fails does not block the others: they finish their budget without exchanging. The
+solver spaces the exchanges by itself:
+
+- under an iteration budget, at intervals that depend only on the budget, so every repeat of the
+  solve exchanges at the same iteration counts;
+- under a time budget, at intervals set by how many iterations the slowest worker runs in a fixed
+  fraction of a second.
 
 ### II.A. The 3 groupings on one problem { #the-three-groupings-on-one-problem }
 
@@ -153,21 +178,27 @@ Distance storage is fixed for a different reason: the workers read one shared bu
 The parallel solver takes one seed and derives a seed per worker from that seed, so the workers search
 differently while the whole configuration derives from a single number.
 
-**Reproducibility follows the grouping.** A fully independent set of workers
-(`with_custom_worker_groups` with `n_groups` equal to the worker count) repeated from one seed
-returns the same selection. With cooperating groups —
-the dynamic default included — it does not.
+**Reproducibility follows the budget type.** A parallel solve on an iteration budget returns the
+same result each time it is repeated with the same seed and the same worker configurations, under
+any grouping, the dynamic one included:
 
-Which selections get adopted — and, under the dynamic grouping, which groups get dissolved —
-depends on how far each worker has come when it reaches an exchange, and that timing varies from
-run to run.
+- the same selection;
+- the same score for every worker;
+- the same dissolutions of groups, at the same exchanges.
+
+Workers exchange at fixed iteration counts, and every worker computes the dissolutions itself from
+identical exchanged selections, so how fast each worker runs does not affect the result.
+
+Under a time budget, a repeated solve can differ, just as a single solve can (see
+[Reproducibility](distance_storage.md#reproducibility)). That section's other limits apply to
+parallel solves too.
 
 Each worker's `WorkerSummary` carries its derived seed, the configuration it ran, and when it started
-on the shared time axis (`t_start_offset_sec`, zero for the earliest worker). For an
-independent worker that is enough to replay it on its own with `MaxDivSolverBuilder`; a
-cooperative worker's trajectory also depends on what its group mates published, so the replay
-contract is independent-only. The limits in the [Reproducibility](distance_storage.md#reproducibility) section apply
-on top.
+on the shared time axis (`t_start_offset_sec`, 0 for the earliest worker).
+
+For an independent worker on an iteration budget, these `WorkerSummary` fields are enough to replay
+it exactly on its own with `MaxDivSolverBuilder`; a cooperative worker's trajectory also depends on
+what its group mates found, so the worker replays only as part of the whole parallel solve.
 
 ## V. Reading the result { #reading-the-result }
 
@@ -186,9 +217,9 @@ A dynamic solve also records its regrouping. `initial_worker_groups` gives each 
 the start, and `worker_group_changes` every dissolution since, on the same time axis as the
 checkpoints. Each change names:
 
-- the worker that executed it,
-- when it happened,
-- which group dissolved,
+- the exchange at which it happened, as a time and as the furthest progress that any worker had reached;
+- every group's best score at that moment;
+- which group dissolved;
 - and where its workers went.
 
 The number worth looking at is `n_workers_with_best_score`:

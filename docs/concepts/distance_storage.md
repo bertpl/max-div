@@ -32,10 +32,13 @@ solver = (
 ## I. Reproducibility { #reproducibility }
 
 **On one machine, with the same installed versions — max-div's and numba's — and the same
-storage type, a seeded solve is exactly reproducible**: run it again and you get the same selection,
-bit for bit.
+storage type, a seeded solve on an iteration budget is exactly reproducible**: run it again and you
+get the same selection, bit for bit.
 
-**Change any of those three and you may get a different — equally diverse — selection.**
+On a time budget, how many iterations fit depends on the machine's load, so a repeated solve can
+differ.
+
+**Change the max-div version, the numba version or the storage type, and you may get a different — equally diverse — selection.**
 Distances are accumulated sums, and the compiler is allowed to reorder such a sum to vectorize it;
 how it does so depends on the processor and on the numba version that compiled the distance functions, which
 is why a numba upgrade counts here as much as a max-div one. The resulting differences are in the
