@@ -8,7 +8,7 @@ factory method of `DiversityMetric`.
 
 import functools
 import numbers
-from collections.abc import Callable
+from abc import abstractmethod
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar
 
@@ -45,11 +45,11 @@ class DiversityMetric:
 
     # Each subclass sets:
     # - `_factory_name`, the name of its factory method, read by `label` and `__repr__`;
-    # - `_reduce`, the compiled function that reduces the contribution values, wrapped in `staticmethod`,
-    #   because a compiled function stored on a class binds as a method when read from an instance;
+    # - `_reduce`, usually as the compiled function that reduces the contribution values, wrapped in
+    #   `staticmethod`, because a compiled function stored on a class binds as a method when read from an
+    #   instance; a metric whose reduction reads its own fields defines `_reduce` as a method instead;
     # - each public class variable whose default does not hold for it.
     _factory_name: ClassVar[str]
-    _reduce: ClassVar[Callable[[NDArray[np.float32]], np.float32]]
     contribution_family: ClassVar[DiversityContributionFamily] = DiversityContributionFamily.SEPARATION
     # Set to True when the solver must break this metric's ties by the approximate geomean separation; a metric
     # whose score is set by its smallest separations needs this, and `DiversityObjective.default_tie_breakers`
@@ -84,6 +84,10 @@ class DiversityMetric:
             return np.float32(0.0)
         else:
             return self._reduce(contribution_values)
+
+    @abstractmethod
+    def _reduce(self, contribution_values: NDArray[np.float32], /) -> np.float32:
+        """Return the diversity score of 2 or more contribution values; `compute` handles fewer."""
 
     def over(self, distance_metric: "DistanceMetric") -> "DiversityTerm":
         """Return this metric as a term over `distance_metric`, for a `HybridDiversityMetric`.
@@ -271,8 +275,7 @@ class GpqSeparationDiversityMetric(DiversityMetric):
         """Return e.g. `GPQ_SEPARATION(q=0.25)`."""
         return f"{super().label}(q={self.q:g})"
 
-    # `_reduce` needs `self.q`, so it is an instance method here, not a staticmethod as in the other subclasses
-    def _reduce(self, contribution_values: NDArray[np.float32]) -> np.float32:  # ty: ignore[incompatible-attribute-override]
+    def _reduce(self, contribution_values: NDArray[np.float32]) -> np.float32:
         """Return the rank-weighted geometric mean of the separations, with the weights for that many separations."""
         return gpq_separation(contribution_values, self._rank_weights(contribution_values.size, self.q))
 
