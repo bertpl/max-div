@@ -271,7 +271,8 @@ class GpqSeparationDiversityMetric(DiversityMetric):
         """Return e.g. `GPQ_SEPARATION(q=0.25)`."""
         return f"{super().label}(q={self.q:g})"
 
-    def _reduce(self, contribution_values: NDArray[np.float32]) -> np.float32:  # ty: ignore[incompatible-attribute-override]  # `_reduce` needs `self.q`, so it is an instance method here, not a staticmethod as in the other subclasses
+    # `_reduce` needs `self.q`, so it is an instance method here, not a staticmethod as in the other subclasses
+    def _reduce(self, contribution_values: NDArray[np.float32]) -> np.float32:  # ty: ignore[incompatible-attribute-override]
         """Return the rank-weighted geometric mean of the separations, with the weights for that many separations."""
         return gpq_separation(contribution_values, self._rank_weights(contribution_values.size, self.q))
 
