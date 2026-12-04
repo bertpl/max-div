@@ -781,7 +781,7 @@ class CustomDistanceMetric(DistanceMetric):
     def _factory_arg_reprs(self) -> tuple[str, ...]:
         """Return the function's name, then `label` when it differs from the default label, then any `params`."""
         function = self.bound_distance_function.function
-        arg_reprs = [function.__name__]  # ty: ignore[unresolved-attribute] -- a function has a name
+        arg_reprs = [function.__name__]  # ty: ignore[missing-attribute] -- a function has a name
         if self.metric_label is not None:
             arg_reprs.append(f"label={self.metric_label!r}")
         if self.bound_distance_function.params:

@@ -1,5 +1,5 @@
 import time
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 
@@ -15,7 +15,7 @@ class EndToEndTiming:
 
 
 @contextmanager
-def measure_end_to_end() -> Iterator[EndToEndTiming]:
+def measure_end_to_end() -> Generator[EndToEndTiming]:
     """Measure an end-to-end solve, so every benchmark shares one timing definition.
 
     End-to-end means everything a user pays for after the problem data exists: solver

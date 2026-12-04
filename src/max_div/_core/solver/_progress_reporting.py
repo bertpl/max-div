@@ -513,7 +513,7 @@ class TabularProgressReporter(ProgressReporter):
                 format_long_time_duration(snapshot.t_elapsed_step, n_chars=8),
             ]
 
-        self._progress_table.show_progress(  # ty: ignore[unresolved-attribute]  # table is initialized in show_step_started before any row is shown
+        self._progress_table.show_progress(  # ty: ignore[missing-union-attribute]  # table is initialized in show_step_started before any row is shown
             values=leading_values
             + [
                 f"{snapshot.n_selected:>6}/{snapshot.k:>6}",

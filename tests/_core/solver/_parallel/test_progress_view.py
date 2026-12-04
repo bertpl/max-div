@@ -34,7 +34,7 @@ class _RecordingReporter(ProgressReporter):
         self.events.append(("milestone", snapshot))
 
     def updates(self) -> list[ProgressSnapshot]:
-        return [snapshot for kind, snapshot in self.events if kind == "update"]  # ty: ignore[invalid-return-type]
+        return [snapshot for kind, snapshot in self.events if kind == "update"]  # ty: ignore[invalid-explicit-return]
 
 
 def _snapshot(worker_index: int, fraction: float, diversity: float, iter_count: int = 10) -> ProgressSnapshot:

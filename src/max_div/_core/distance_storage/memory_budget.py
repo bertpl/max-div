@@ -48,7 +48,7 @@ def total_physical_memory_bytes() -> int | None:
 
         status = _MemoryStatusEx()
         status.dwLength = ctypes.sizeof(_MemoryStatusEx)
-        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):  # ty: ignore[unresolved-attribute]
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):  # ty: ignore[missing-attribute]
             return int(status.ullTotalPhys)
     except (AttributeError, OSError):
         pass  # ctypes.windll only exists on Windows

@@ -80,7 +80,7 @@ class TablePercentage(TableElement):
     def to_mark_down(self) -> str:
         return f"{(self.frac * 100):.{self.decimals}f}%"
 
-    def __lt__(self, other: TablePercentage) -> bool:  # ty: ignore[invalid-method-override] -- Table only compares same-type elements
+    def __lt__(self, other: TablePercentage) -> bool:  # ty: ignore[incompatible-method-override] -- Table only compares same-type elements
         return self.frac < other.frac
 
     @classmethod
@@ -103,10 +103,10 @@ class _QuantiledTableElement(TableElement, ABC):
         self.q_50 = q_50
         self.q_75 = q_75
 
-    def __lt__(self, other: _QuantiledTableElement) -> bool:  # ty: ignore[invalid-method-override] -- Table only compares same-type elements
+    def __lt__(self, other: _QuantiledTableElement) -> bool:  # ty: ignore[incompatible-method-override] -- Table only compares same-type elements
         return self.q_50 < other.q_50
 
-    def is_equalish(self, other: _QuantiledTableElement) -> bool:  # ty: ignore[invalid-method-override] -- Table only compares same-type elements
+    def is_equalish(self, other: _QuantiledTableElement) -> bool:  # ty: ignore[incompatible-method-override] -- Table only compares same-type elements
         """True of both medians are in range of the other's 25-75 percentile."""
         return (self.q_25 <= other.q_50 <= self.q_75) and (other.q_25 <= self.q_50 <= other.q_75)
 
