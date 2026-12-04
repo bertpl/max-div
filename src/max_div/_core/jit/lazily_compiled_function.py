@@ -251,7 +251,7 @@ class LazilyCompiledFunction(functools.partial):
         """
         # `__setstate__` is how pickle restores a partial, and the only way to change the function of
         # an existing one; typeshed's partial stub does not declare it
-        self.__setstate__((func, args, keywords, self.__dict__))  # ty: ignore[call-non-callable]
+        self.__setstate__((func, args, keywords, self.__dict__))  # ty: ignore[not-callable]
 
     @functools.cached_property
     def _non_compiling_dispatcher(self) -> CPUDispatcher:
@@ -311,7 +311,7 @@ def lazy_njit(signature: object, *, is_inline_only: bool | None = None, **option
                 f"{name} sets inline={options.get('inline')!r} and is_inline_only={is_inline_only!r}, but "
                 "is_inline_only must be set exactly when inline='always' is"
             )
-        elif config.DISABLE_JIT:  # ty: ignore[unresolved-attribute] -- set at runtime from NUMBA_DISABLE_JIT
+        elif config.DISABLE_JIT:  # ty: ignore[missing-attribute] -- set at runtime from NUMBA_DISABLE_JIT
             return py_function
         else:
             lazily_compiled_function = LazilyCompiledFunction(

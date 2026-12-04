@@ -290,7 +290,7 @@ def test_user_data_matrix_producer_hands_out_the_problems_own_data(form: str):
         np.testing.assert_array_equal(buffer, matrix)
     else:
         assert isinstance(producer, AdoptingDataMatrixProducer)
-        assert producer.array is (problem.vectors if form == "vectors" else problem.distances)  # ty: ignore[unresolved-attribute]
+        assert producer.array is (problem.vectors if form == "vectors" else problem.distances)  # ty: ignore[missing-attribute]
 
 
 # -------------------------------------------------------------------------

@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 import matplotlib.style
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
 
 _STYLE_PATH = Path(__file__).resolve().parent / "figure_style.mplstyle"
 
@@ -25,7 +25,7 @@ def figure_style_path() -> Path:
 
 
 @contextlib.contextmanager
-def figure_style() -> Iterator[None]:
+def figure_style() -> Generator[None]:
     """Apply the shared figure style for the span of the `with` block, leaving the global style untouched."""
     with matplotlib.style.context(_STYLE_PATH):
         yield

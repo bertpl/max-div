@@ -145,7 +145,7 @@ class SolverBenchmarkScope:
         self._context_active = False
         if not self._leave_pbar:
             # `_pbar` is always set in __enter__, but ty cannot see the link
-            self._pbar.close()  # ty: ignore[unresolved-attribute]
+            self._pbar.close()  # ty: ignore[missing-union-attribute]
         self._pbar = None
 
     # --------------------------------------------------------------------------

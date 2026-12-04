@@ -409,7 +409,7 @@ def test_square_input_is_adopted_zero_copy():
     (store,) = _stores(_decide_over_problem(problem, DistanceStorageType.FULL_MATRIX))
 
     # --- assert -----------------------
-    assert np.shares_memory(store.matrix, problem.distances)  # ty: ignore[unresolved-attribute]
+    assert np.shares_memory(store.matrix, problem.distances)  # ty: ignore[missing-attribute]
 
 
 def test_condensed_input_expands_to_the_square_matrix():
@@ -419,7 +419,7 @@ def test_condensed_input_expands_to_the_square_matrix():
 
     # --- assert -----------------------
     assert store.kind == KIND_FULL_MATRIX
-    np.testing.assert_array_equal(store.matrix, _distance_problem("square").distances)  # ty: ignore[unresolved-attribute]
+    np.testing.assert_array_equal(store.matrix, _distance_problem("square").distances)  # ty: ignore[missing-attribute]
 
 
 # ==================================================================================================

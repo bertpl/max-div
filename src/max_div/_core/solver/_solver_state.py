@@ -570,7 +570,7 @@ class SolverState:
         """Return overall score of the current selection as a multi-component prioritized Score object."""
         if self._score_dirty:
             self._update_score()
-        return self._score  # ty: ignore[invalid-return-type]  # always set via _update_score in __init__; hot path, so no assert
+        return self._score  # ty: ignore[invalid-explicit-return]  # always set via _update_score in __init__; hot path, so no assert
 
     # --------------------------------------------------------------------------
     #  Factory methods

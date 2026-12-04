@@ -98,7 +98,7 @@ class BoundDistanceFunction:
             ValueError: If an integer value does not fit in int64.
         """
         # With JIT compilation off, `numba.njit` returns the function itself, so any callable is accepted.
-        is_jit_disabled = numba.config.DISABLE_JIT  # ty: ignore[unresolved-attribute] -- set at runtime
+        is_jit_disabled = numba.config.DISABLE_JIT  # ty: ignore[missing-attribute] -- set at runtime
         is_numba_function = isinstance(self.function, Dispatcher) or (is_jit_disabled and callable(self.function))
         if not is_numba_function:
             raise TypeError(f"DistanceMetric.custom requires a numba.njit function; got {self.function!r}.")
@@ -125,7 +125,7 @@ class BoundDistanceFunction:
     @property
     def name(self) -> str:
         """Return the function's name, followed by any values in parentheses, such as `f(3.0, True)`."""
-        function_name = self.function.__name__  # ty: ignore[unresolved-attribute] -- a function has a name
+        function_name = self.function.__name__  # ty: ignore[missing-attribute] -- a function has a name
         if self.params:
             return f"{function_name}({', '.join(repr(value) for value in self.params)})"
         else:
@@ -138,10 +138,10 @@ class BoundDistanceFunction:
         each distinct bound function.  With JIT compilation off, the address is the key of this bound function
         in the table of bound distance functions.
         """
-        if numba.config.DISABLE_JIT:  # ty: ignore[unresolved-attribute] -- set at runtime from NUMBA_DISABLE_JIT
+        if numba.config.DISABLE_JIT:  # ty: ignore[missing-attribute] -- set at runtime from NUMBA_DISABLE_JIT
             return self._register_in_address_table()
         else:
-            return self._compile_wrapper().address  # ty: ignore[invalid-return-type] -- set once compiled
+            return self._compile_wrapper().address  # ty: ignore[invalid-explicit-return] -- set once compiled
 
     # --------------------------------------------------------------------------
     #  Helpers

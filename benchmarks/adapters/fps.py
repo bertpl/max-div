@@ -22,7 +22,7 @@ class FpsampleFPS(SelectionAdapter):
         self.variant = variant
 
     @property
-    def config(self) -> str:  # ty: ignore[invalid-method-override] -- a per-instance configuration
+    def config(self) -> str:  # ty: ignore[incompatible-method-override] -- a per-instance configuration
         """The configuration name is the variant."""
         return self.variant
 
