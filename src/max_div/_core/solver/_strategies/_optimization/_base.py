@@ -290,8 +290,9 @@ class SwapBasedOptimizationStrategy(OptimizationStrategy, ABC):
     Optionally constraint scores can be treated as soft constraints, in which case diversity score is mixed in with
     the constraint score to a certain degree.  This parameter can also be scheduled.
 
-    Each iteration determines 2 candidate sets before the swap starts: the selected items that it may remove, and the
-    not-selected items that it may add.  Child classes need to implement the way in which...
+    Each iteration determines 2 candidate sets before the swap starts: the removal candidates, which are the selected
+    items that it may remove, and the add candidates, which are the not-selected items that it may add.  Child classes
+    need to implement the way in which...
       - n items are selected for removal from the removal candidates
       - n new items are selected for addition from the add candidates
     """
@@ -343,8 +344,8 @@ class SwapBasedOptimizationStrategy(OptimizationStrategy, ABC):
         - if this swap did not improve the score -> revert to previous selection.
         """
         # --- init -------------------------------
-        # determine both candidate sets now, before the swap changes the selection; the add candidates then exclude
-        # the items that this swap removes, so a just-removed item is not added back in the same swap
+        # determine both candidate sets now, before the swap changes the selection: the add candidates are the items
+        # that are not selected before the removal, so an item that this swap removes is not added back in the same swap
         removal_candidates = self._removal_candidates(state)
         add_candidates = state.not_selected_index_array
         n_swap = np.int32(
@@ -405,7 +406,7 @@ class SwapBasedOptimizationStrategy(OptimizationStrategy, ABC):
     def _remove_samples(
         self, state: SolverState, n_to_remove: np.int32, candidate_samples: NDArray[np.int32]
     ) -> NDArray[np.int32]:
-        """REMOVE n samples and return the indices of removed samples."""
+        """REMOVE n samples, all taken from `candidate_samples`, and return the indices of removed samples."""
         samples_to_remove = self._samples_to_be_removed(state, n_to_remove, candidate_samples)
         state.remove_many(samples_to_remove)
         return samples_to_remove

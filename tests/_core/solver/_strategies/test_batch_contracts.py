@@ -1,12 +1,13 @@
-"""Pin the contracts that every strategy must honor when it hands items to the SolverState.
+"""Pin the contracts that strategies must honor when they hand items to the SolverState.
 
 `add`/`add_many`/`remove`/`remove_many` run every swap iteration and deliberately carry no
 range or duplicate checks (see their docstrings); `test_strategies_emit_in_range_duplicate_free_batches`
-enforces those preconditions on everything the strategies actually emit, by instrumenting the
-mutation methods and running each preset end to end.
+enforces that every index batch the strategies actually emit is in range and duplicate-free, by
+instrumenting the mutation methods and running each preset end to end.
 
-`test_swap_strategies_remove_only_removal_candidates` pins that every swap strategy removes only
-from the removal candidates that the swap base class hands it.
+`test_swap_strategies_remove_only_removal_candidates` pins that every swap strategy removes, or
+scores for removal, only items that `SwapBasedOptimizationStrategy._removal_candidates` returned
+for its swap.
 """
 
 from collections.abc import Callable
@@ -27,8 +28,8 @@ from max_div._core.solver._strategies._optimization._optim_guided_swaps import O
 from max_div._core.solver._strategies._optimization._optim_random_swaps import OptimRandomSwaps
 from max_div._core.solver._strategies._optimization._optim_smart_swaps import OptimSmartSwaps
 
-# This dict maps each swap strategy that max-div defines to a factory that allows a swap size above 1 where the
-# strategy supports one.
+# This dict maps each swap strategy that max-div defines to a factory that builds it with a maximum swap size above 1
+# where the strategy supports one, so that the removal-candidates test also covers swaps that remove several items.
 _SWAP_STRATEGY_FACTORIES: dict[type[SwapBasedOptimizationStrategy], Callable[[], SwapBasedOptimizationStrategy]] = {
     OptimRandomSwaps: OptimizationStrategy.random_swaps,
     OptimGuidedSwaps: lambda: OptimizationStrategy.guided_swaps(max_swap_size=3),
@@ -84,20 +85,20 @@ def test_strategies_emit_in_range_duplicate_free_batches(monkeypatch, preset: So
 # ==================================================================================================
 #  Removal candidates
 # ==================================================================================================
-def _max_div_subclasses(cls: type) -> set[type]:
-    """Return every subclass of `cls` that max-div defines, at any depth; test-defined subclasses are left out."""
+def _subclasses_defined_in_max_div(cls: type) -> set[type]:
+    """Return every subclass of `cls` that max-div defines, at any depth."""
     subclasses = set()
     for subclass in cls.__subclasses__():
         if subclass.__module__.startswith("max_div."):
             subclasses.add(subclass)
-        subclasses |= _max_div_subclasses(subclass)
+        subclasses |= _subclasses_defined_in_max_div(subclass)
     return subclasses
 
 
-def test_removal_contract_covers_every_swap_strategy():
+def test_swap_strategy_factories_cover_every_swap_strategy():
     """`test_swap_strategies_remove_only_removal_candidates` runs every swap strategy that max-div defines."""
     # --- act / assert -----------------
-    assert set(_SWAP_STRATEGY_FACTORIES) == _max_div_subclasses(SwapBasedOptimizationStrategy)
+    assert set(_SWAP_STRATEGY_FACTORIES) == _subclasses_defined_in_max_div(SwapBasedOptimizationStrategy)
 
 
 @pytest.mark.parametrize("strategy_class", list(_SWAP_STRATEGY_FACTORIES), ids=lambda cls: cls.__name__)
@@ -111,13 +112,13 @@ def test_swap_strategies_remove_only_removal_candidates(
     violations: list[str] = []
     original_removal_candidates = SwapBasedOptimizationStrategy._removal_candidates
 
-    def recorded_removal_candidates(self: SwapBasedOptimizationStrategy, state: SolverState):
+    def record_removal_candidates(self: SwapBasedOptimizationStrategy, state: SolverState):
         """Return the removal candidates unchanged, and record them as the current swap's candidates."""
         candidates = original_removal_candidates(self, state)
         candidates_per_swap.append(set(candidates.tolist()))
         return candidates
 
-    def outside_candidates(state: SolverState, indices: np.ndarray) -> list[str]:
+    def removal_candidate_violations(state: SolverState, indices: np.ndarray) -> list[str]:
         """Return the indices that lie outside the current swap's removal candidates."""
         if not candidates_per_swap:
             # no removal candidates are recorded yet: these removals come from the initialization step, which runs
@@ -125,11 +126,14 @@ def test_swap_strategies_remove_only_removal_candidates(
             return []
         else:
             outside = set(indices.tolist()) - candidates_per_swap[-1]
-            return [str(sorted(outside))] if outside else []
+            if outside:
+                return [str(sorted(outside))]
+            else:
+                return []
 
-    monkeypatch.setattr(SwapBasedOptimizationStrategy, "_removal_candidates", recorded_removal_candidates)
+    monkeypatch.setattr(SwapBasedOptimizationStrategy, "_removal_candidates", record_removal_candidates)
     for method_name in ("remove", "remove_many", "score_after_removal"):
-        monkeypatch.setattr(SolverState, method_name, _checked(method_name, outside_candidates, violations))
+        monkeypatch.setattr(SolverState, method_name, _checked(method_name, removal_candidate_violations, violations))
     vectors = np.random.default_rng(0).random((60, 3)).astype(np.float32)
     constraints = [Constraint(int_set=set(range(20)), min_count=3, max_count=8)] if is_constrained else None
     problem = MaxDivProblem.new(vectors, k=12, constraints=constraints)

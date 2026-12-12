@@ -30,7 +30,8 @@ def select_items_to_remove(
         list of np.int32 indices of the items to be removed from the selection (unique values, unsorted).
     """
     # --- guiding probabilities for removal ------
-    # indexing returns a new array, holding each candidate's contribution to the selection
+    # indexing returns a new array of each candidate's contribution, so the in-place change below leaves the state's
+    # contributions untouched
     p = state.full_contribution_array[candidates]
     exponential_selectivity(
         p_in=p,

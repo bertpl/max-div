@@ -129,7 +129,7 @@ class OptimSmartSwaps(SwapBasedOptimizationStrategy):
         n_to_remove: np.int32,
         candidate_samples: NDArray[np.int32],
     ) -> NDArray[np.int32]:
-        """REMOVE n samples and return the indices of removed samples."""
+        """REMOVE n samples, all taken from `candidate_samples`, and return the indices of removed samples."""
         # NOTE: we override parent class method, since in this implementation, the _samples_to_be_removed method
         #       already actually removes the samples.
         return self._samples_to_be_removed(state, n_to_remove, candidate_samples)
@@ -164,7 +164,7 @@ class OptimSmartSwaps(SwapBasedOptimizationStrategy):
 
             # 1) select 'nc' and 'nc' candidates
             nc = min(self.nc_remove, len(remaining_candidates))
-            trial_removals = select_items_to_remove(
+            candidate_samples_to_remove = select_items_to_remove(
                 state=state,
                 candidates=remaining_candidates,
                 k=np.int32(nc),
@@ -175,7 +175,7 @@ class OptimSmartSwaps(SwapBasedOptimizationStrategy):
             # 2) select best candidate
             best_sample: np.int32 = np.int32(-1)
             best_score_tuple: tuple | None = None
-            for i_cand in trial_removals:
+            for i_cand in candidate_samples_to_remove:
                 cand_score_tuple = state.score_after_removal(i_cand).as_tuple(
                     soft=self.constraint_softness,
                     ignore_infeasible_diversity=self.ignore_infeasible_diversity,
