@@ -339,6 +339,7 @@ class SwapBasedOptimizationStrategy(OptimizationStrategy, ABC):
 
         Steps:
         - determine swap size n
+        - if no selected item may be removed -> make no swap and report a failure
         - remove n samples from current selection
         - add n new samples to current selection
         - if this swap did not improve the score -> revert to previous selection.
@@ -401,13 +402,15 @@ class SwapBasedOptimizationStrategy(OptimizationStrategy, ABC):
     def _removal_candidates(self, state: SolverState) -> NDArray[np.int32]:
         """Return the selected items that this iteration's swap may remove, ascending, as a fresh array.
 
-        While the selection satisfies every constraint and the constraint softness is 0, the items that a
-        constraint requires in every selection are left out. A swap keeps the selection's size, so a swap that
-        removes such an item ends with that item's constraint broken at the same size, and the hard score
-        comparison always rejects it. In a selection that breaks a constraint, removing a required item can be
-        the only improving swap, because it frees a place in the selection, so every selected item stays a
-        candidate. With a softness above 0, the comparison mixes diversity into the constraints score, so such
-        a swap can be accepted, and every selected item stays a candidate too.
+        Which selected items are candidates depends on the selection and on the constraint softness:
+
+        - **Every constraint satisfied, softness 0:** the items that a constraint requires in every selection are
+          left out. A swap keeps the selection's size, so removing such an item always breaks its constraint, and at
+          softness 0 the score comparison ranks any broken constraint below any diversity gain, so it rejects the swap.
+        - **A constraint broken:** every selected item is a candidate, because removing a required item frees a place
+          in the selection and can be the only swap that improves the score.
+        - **Softness above 0:** every selected item is a candidate, because the score comparison then weighs diversity
+          against the constraints score and can accept a swap that breaks a constraint.
 
         The array is a copy, because a strategy may change the selection while it removes, and the state's
         selected-index array is a view of the state's internal buffer, whose contents change whenever the

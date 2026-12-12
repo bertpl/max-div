@@ -76,7 +76,8 @@ from max_div._core.solver._solution import MaxDivSolution
 PROBLEMS = ["U1", "U2", "U3", "U4", "C1", "C2", "C3", "C4", "C1+required"]
 
 # "C1+required" is C1 with 1 more constraint, which requires 2 items in every selection: none of the benchmark
-# problems has such an item, so without it the golden master would not cover the swaps that keep required items
+# problems has such an item, so without this problem the golden master would not cover the swaps that keep
+# required items
 REQUIRED_ITEMS_SUFFIX = "+required"
 PRESETS = [SolverPreset.RANDOM, SolverPreset.GUIDED, SolverPreset.SMART, SolverPreset.THOROUGH]
 SEEDS = [42, 123]
@@ -153,7 +154,11 @@ def _distances_from(vectors: NDArray[np.float32], metric: DistanceMetric) -> NDA
 
 
 def _problem(problem_name: str) -> MaxDivProblem:
-    """Return the benchmark problem on bit-identical inputs: quantized vectors and a numpy-built distance matrix."""
+    """Return the benchmark problem on bit-identical inputs: quantized vectors and a numpy-built distance matrix.
+
+    A name that ends in REQUIRED_ITEMS_SUFFIX gets 1 more constraint, which requires the first and the last item in
+    every selection.
+    """
     benchmark_name = problem_name.removesuffix(REQUIRED_ITEMS_SUFFIX)
     generated = BenchmarkProblemFactory.construct_problem(
         benchmark_name, n=PROBLEM_N, diversity_metric=DiversityMetric.approx_geomean_separation()

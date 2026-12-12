@@ -232,7 +232,7 @@ def test_to_numpy_membership():
     "constraints, expected",
     [
         ([], None),
-        ([Constraint(int_set={0, 1, 2}, min_count=2, max_count=3)], None),  # min_count below the set size
+        ([Constraint(int_set={0, 1, 2}, min_count=2, max_count=3)], None),  # min_count is below the set size
         ([Constraint(int_set={1, 3}, min_count=2, max_count=2)], [False, True, False, True, False]),
         (
             [  # overlapping constraints: item 2 is required by 1 of the 2 constraints that it belongs to
@@ -244,7 +244,7 @@ def test_to_numpy_membership():
     ],
 )
 def test_required_item_mask(constraints: list[Constraint], expected: list[bool] | None):
-    """An item is required when a constraint's `min_count` equals its `int_set` size; with none required, it is None."""
+    """An item is required when a constraint's `min_count` equals its `int_set` size; with none, the mask is None."""
     # --- act --------------------------
     is_required = required_item_mask(constraints, n=5)
 

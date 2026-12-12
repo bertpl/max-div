@@ -205,7 +205,7 @@ def _state_with_required_items(k: int, selection: list[int]) -> SolverState:
 @pytest.mark.parametrize(
     "selection, constraint_softness, expected",
     [
-        ([1, 2, 5], 0.0, [1]),  # every constraint satisfied: the required items 2 and 5 are left out
+        ([1, 2, 5], 0.0, [1]),  # every constraint is satisfied, so the required items 2 and 5 are left out
         ([1, 2, 4], 0.0, [1, 2, 4]),  # item 5 is missing, so a constraint is broken: every selected item stays
         ([1, 2, 5], 0.5, [1, 2, 5]),  # a softness above 0 can accept a swap that breaks a constraint
     ],
@@ -219,10 +219,10 @@ def test_removal_candidates_leave_out_required_items_only_while_every_constraint
     strategy = OptimizationStrategy.guided_swaps(constraint_softness=constraint_softness)
 
     # --- act --------------------------
-    candidates = strategy._removal_candidates(state)
+    removal_candidates = strategy._removal_candidates(state)
 
     # --- assert -----------------------
-    assert candidates.tolist() == expected
+    assert removal_candidates.tolist() == expected
 
 
 def test_swap_iteration_makes_no_swap_when_required_items_fill_the_selection():
@@ -233,8 +233,8 @@ def test_swap_iteration_makes_no_swap_when_required_items_fill_the_selection():
     strategy.set_seed(0)
 
     # --- act --------------------------
-    success = strategy._perform_single_iteration(state, progress_frac=0.5)
+    is_successful = strategy._perform_single_iteration(state, progress_frac=0.5)
 
     # --- assert -----------------------
-    assert success is False
+    assert is_successful is False
     assert state.selected_index_array.tolist() == [2, 5]

@@ -94,7 +94,7 @@ def test_solver_state_primary_objective_excludes_the_tie_breakers():
     "constraints, expected",
     [
         ([], [1, 2, 4]),
-        ([Constraint(int_set={2, 5}, min_count=2, max_count=2)], [1, 4]),  # 2 is required; 5 is not selected
+        ([Constraint(int_set={2, 5}, min_count=2, max_count=2)], [1, 4]),  # item 2 is required; item 5 is not selected
     ],
 )
 def test_selected_not_required_index_array(constraints: list[Constraint], expected: list[int]):
@@ -104,11 +104,11 @@ def test_selected_not_required_index_array(constraints: list[Constraint], expect
     state.add_many(np.array([1, 2, 4], dtype=np.int32))
 
     # --- act --------------------------
-    not_required = state.selected_not_required_index_array
+    selected_not_required = state.selected_not_required_index_array
 
     # --- assert -----------------------
-    assert not_required.tolist() == expected
-    assert not np.shares_memory(not_required, state.selected_index_array)
+    assert selected_not_required.tolist() == expected
+    assert not np.shares_memory(selected_not_required, state.selected_index_array)
 
 
 def test_solver_state_distance_store_raises_for_an_objective_over_several_distances():
