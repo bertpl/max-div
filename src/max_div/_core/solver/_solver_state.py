@@ -532,13 +532,6 @@ class SolverState:
         return np.flatnonzero(~self._selected).astype(np.int32)
 
     @property
-    def selected_contribution_array(self) -> NDArray[np.float32]:
-        """Return diversity contribution of selected items wrt the current selection (np.float32 ndarray)."""
-        return self._per_item_contribution_source.contribution_wrt_selection(self._selected, self._n_selected)[
-            self.selected_index_array
-        ]
-
-    @property
     def not_selected_contribution_array(self) -> NDArray[np.float32]:
         """Return diversity contribution of not selected items wrt the current selection (np.float32 ndarray)."""
         return self._per_item_contribution_source.contribution_wrt_selection(self._selected, self._n_selected)[
