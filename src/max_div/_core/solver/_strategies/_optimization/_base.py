@@ -338,11 +338,9 @@ class SwapBasedOptimizationStrategy(OptimizationStrategy, ABC):
         """Perform one iteration of the swap-based optimization strategy.
 
         Steps:
-        - determine swap size n
-        - if no selected item may be removed -> make no swap and report a failure
-        - remove n samples from current selection
-        - add n new samples to current selection
-        - if this swap did not improve the score -> revert to previous selection.
+        - determine the removal candidates
+        - if there are none -> make no swap and report a failure
+        - otherwise -> perform 1 swap (see _perform_swap) and report whether it was kept
         """
         # --- init -------------------------------
         removal_candidates = self._removal_candidates(state)
@@ -361,7 +359,14 @@ class SwapBasedOptimizationStrategy(OptimizationStrategy, ABC):
         return success
 
     def _perform_swap(self, state: SolverState, removal_candidates: NDArray[np.int32]) -> bool:
-        """Swap items between the selection and the add candidates; keep the swap only if the score does not drop."""
+        """Swap items between the selection and the add candidates; keep the swap only if the score does not drop.
+
+        Steps:
+        - determine the add candidates and the swap size n
+        - remove n of the removal candidates from the current selection
+        - add n of the add candidates to the current selection
+        - if this swap lowered the score -> revert to the previous selection
+        """
         # determine the add candidates now, before the swap changes the selection: they are the items that are not
         # selected before the removal, so an item that this swap removes is not added back in the same swap
         add_candidates = state.not_selected_index_array
