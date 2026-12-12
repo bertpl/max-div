@@ -338,15 +338,37 @@ class SwapBasedOptimizationStrategy(OptimizationStrategy, ABC):
         """Perform one iteration of the swap-based optimization strategy.
 
         Steps:
-        - determine swap size n
-        - remove n samples from current selection
-        - add n new samples to current selection
-        - if this swap did not improve the score -> revert to previous selection.
+        - determine the removal candidates
+        - if there are none -> make no swap and report a failure
+        - otherwise -> perform 1 swap (see _perform_swap) and report whether it was kept
         """
         # --- init -------------------------------
-        # determine both candidate sets now, before the swap changes the selection: the add candidates are the items
-        # that are not selected before the removal, so an item that this swap removes is not added back in the same swap
         removal_candidates = self._removal_candidates(state)
+
+        # --- swap -------------------------------
+        if len(removal_candidates) == 0:
+            # every selected item is required by a constraint, so there is nothing that a swap may remove
+            success = False
+        else:
+            success = self._perform_swap(state, removal_candidates)
+
+        # --- update fail/success history --------
+        _update_success_rate_state(self._success_rate_state, success)
+
+        # --- return success flag ----------------
+        return success
+
+    def _perform_swap(self, state: SolverState, removal_candidates: NDArray[np.int32]) -> bool:
+        """Swap items between the selection and the add candidates; keep the swap only if the score does not drop.
+
+        Steps:
+        - determine the add candidates and the swap size n
+        - remove n of the removal candidates from the current selection
+        - add n of the add candidates to the current selection
+        - if this swap lowered the score -> revert to the previous selection
+        """
+        # determine the add candidates now, before the swap changes the selection: they are the items that are not
+        # selected before the removal, so an item that this swap removes is not added back in the same swap
         add_candidates = state.not_selected_index_array
         n_swap = np.int32(
             min(
@@ -385,24 +407,37 @@ class SwapBasedOptimizationStrategy(OptimizationStrategy, ABC):
             if success:
                 swap.keep()
 
-        # --- update fail/success history --------
-        _update_success_rate_state(self._success_rate_state, success)
-
-        # --- return success flag ----------------
         return success
 
-    # --------------------------------------------------------------------------
-    #  Internal methods that can be overridden
-    # --------------------------------------------------------------------------
     def _removal_candidates(self, state: SolverState) -> NDArray[np.int32]:
         """Return the selected items that this iteration's swap may remove, ascending, as a fresh array.
+
+        Which selected items are candidates depends on the selection and on the constraint softness:
+
+        - **A constraint broken:** every selected item is a candidate, because the score comparison then ranks the
+          constraint violations first, and a swap that removes a required item can still lower them, when the item
+          that it adds fixes more broken constraints than the removal breaks.
+        - **Softness above 0:** every selected item is a candidate, because the score comparison then weighs diversity
+          against the constraints score and can accept a swap that breaks a constraint.
+        - **Every constraint satisfied, softness 0:** the items that a constraint requires in every selection are
+          left out. A swap cannot add back an item that it removes, so removing such an item leaves its constraint
+          broken. The swap keeps the selection's size, and at softness 0 the score comparison then ranks a selection
+          with a broken constraint below one without, whatever their diversity, so it rejects the swap.
 
         The array is a copy, because a strategy may change the selection while it removes, and the state's
         selected-index array is a view of the state's internal buffer, whose contents change whenever the
         selection changes.
-        """
-        return state.selected_index_array.copy()
 
+        The array may be empty; `_perform_single_iteration` then makes no swap and reports a failure.
+        """
+        if self.constraint_softness == 0.0 and state.score.has_all_constraints_satisfied:
+            return state.selected_not_required_index_array
+        else:
+            return state.selected_index_array.copy()
+
+    # --------------------------------------------------------------------------
+    #  Internal methods that can be overridden
+    # --------------------------------------------------------------------------
     def _remove_samples(
         self, state: SolverState, n_to_remove: np.int32, candidate_samples: NDArray[np.int32]
     ) -> NDArray[np.int32]:

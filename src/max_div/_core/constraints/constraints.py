@@ -186,6 +186,23 @@ def to_numpy_constraints(
     return con_values, con_indices
 
 
+def required_item_mask(constraints: Sequence[Constraint], n: int) -> NDArray[np.bool] | None:
+    """Return a length-n mask of the items in every feasible selection, or None when no item is required.
+
+    An item is required when it belongs to a constraint whose `min_count` equals the size of its `int_set`:
+    such a constraint is satisfied only when all of its members are selected.  An item that only a
+    combination of constraints forces into the selection is not detected.
+    """
+    is_required = np.zeros(n, dtype=np.bool)
+    for con in constraints:
+        if con.min_count == len(con.int_set):
+            is_required[list(con.int_set)] = True
+    if is_required.any():
+        return is_required
+    else:
+        return None
+
+
 def to_numpy_membership(con_indices: NDArray[np.int32], m: int, n: int) -> NDArray[np.int32]:
     """Build the packed item→constraints array, the mirror image of con_indices.
 

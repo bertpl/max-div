@@ -62,6 +62,7 @@ from numba import config as numba_config
 from numpy.typing import NDArray
 
 from max_div._core.benchmark_problems import BenchmarkProblemFactory
+from max_div._core.constraints import Constraint
 from max_div._core.metrics import DistanceMetric, DiversityMetric
 from max_div._core.problem import MaxDivProblem
 from max_div._core.solver import MaxDivSolverBuilder, ParallelMaxDivSolverBuilder, SolverPreset, Verbosity
@@ -72,7 +73,12 @@ from max_div._core.solver._solution import MaxDivSolution
 # ==================================================================================================
 #  Matrix & expected data
 # ==================================================================================================
-PROBLEMS = ["U1", "U2", "U3", "U4", "C1", "C2", "C3", "C4"]
+PROBLEMS = ["U1", "U2", "U3", "U4", "C1", "C2", "C3", "C4", "C1+required"]
+
+# "C1+required" is C1 with 1 more constraint, which requires 2 items in every selection: none of the benchmark
+# problems has such an item, so without this problem the golden master would not cover the swaps that keep
+# required items
+REQUIRED_ITEMS_SUFFIX = "+required"
 PRESETS = [SolverPreset.RANDOM, SolverPreset.GUIDED, SolverPreset.SMART, SolverPreset.THOROUGH]
 SEEDS = [42, 123]
 
@@ -148,10 +154,18 @@ def _distances_from(vectors: NDArray[np.float32], metric: DistanceMetric) -> NDA
 
 
 def _problem(problem_name: str) -> MaxDivProblem:
-    """Return the benchmark problem on bit-identical inputs: quantized vectors and a numpy-built distance matrix."""
+    """Return the benchmark problem on bit-identical inputs: quantized vectors and a numpy-built distance matrix.
+
+    When the name ends in REQUIRED_ITEMS_SUFFIX, the problem gets 1 more constraint, which requires the first and the
+    last item in every selection.
+    """
+    benchmark_name = problem_name.removesuffix(REQUIRED_ITEMS_SUFFIX)
     generated = BenchmarkProblemFactory.construct_problem(
-        problem_name, n=PROBLEM_N, diversity_metric=DiversityMetric.approx_geomean_separation()
+        benchmark_name, n=PROBLEM_N, diversity_metric=DiversityMetric.approx_geomean_separation()
     )
+    constraints = list(generated.constraints)
+    if problem_name.endswith(REQUIRED_ITEMS_SUFFIX):
+        constraints.append(Constraint(int_set={0, PROBLEM_N - 1}, min_count=2, max_count=2))
     # quantize the vectors: problem generation may involve transcendental functions (e.g. a power
     # mapping) whose SIMD implementations differ ~1 ULP across CPU generations; rounding to a coarse
     # grid absorbs that, so the solver runs on bit-identical inputs on every machine
@@ -160,7 +174,7 @@ def _problem(problem_name: str) -> MaxDivProblem:
         distances=_distances_from(vectors, generated.distance_metric),
         k=generated.k,
         diversity_metric=generated.diversity_metric,
-        constraints=generated.constraints,
+        constraints=constraints,
     )
 
 

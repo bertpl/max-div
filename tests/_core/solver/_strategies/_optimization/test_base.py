@@ -4,11 +4,14 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
+from max_div._core.constraints import Constraint
+from max_div._core.metrics import DistanceMetric, DiversityMetric
 from max_div._core.solver._duration import iterations
 from max_div._core.solver._parameters import ParameterSchedule, ParameterValueSource, ease_in, linear
 from max_div._core.solver._parameters.samplers import sampled_interval
 from max_div._core.solver._solver_state import SolverState
 from max_div._core.solver._strategies import OptimizationStrategy
+from tests._core.solver.objectives import full_matrix_reader, simple_objective
 
 
 # ==================================================================================================
@@ -180,3 +183,58 @@ def test_optimization_strategy_dynamic_params_sampled(param_b_sampled: bool):
         assert all(min(param_b_range) <= b_value <= max(param_b_range) for b_value in strategy.observed_b_values)
     else:
         assert all(b_value == 0.9 for b_value in strategy.observed_b_values)
+
+
+# ==================================================================================================
+#  TEST - Removal candidates of swap strategies
+# ==================================================================================================
+def _state_with_required_items(k: int, selection: list[int]) -> SolverState:
+    """Return a state over 6 items with `selection` selected, where a constraint requires items 2 and 5."""
+    vectors = np.arange(6, dtype=np.float32).reshape(-1, 1)
+    state = SolverState.new(
+        n=6,
+        data_matrix_reader=full_matrix_reader(vectors, DistanceMetric.l1_manhattan()),
+        k=k,
+        diversity_objectives=[simple_objective(DiversityMetric.geomean_separation())],
+        constraints=[Constraint(int_set={2, 5}, min_count=2, max_count=2)],
+    )
+    state.add_many(np.array(selection, dtype=np.int32))
+    return state
+
+
+@pytest.mark.parametrize(
+    "selection, constraint_softness, expected",
+    [
+        ([1, 2, 5], 0.0, [1]),  # every constraint is satisfied, so the required items 2 and 5 are left out
+        ([1, 2, 4], 0.0, [1, 2, 4]),  # item 5 is missing, so a constraint is broken: every selected item is a candidate
+        ([1, 2, 5], 0.5, [1, 2, 5]),  # a softness above 0 can accept a swap that breaks a constraint
+    ],
+)
+def test_removal_candidates_leave_out_required_items_only_while_every_constraint_is_satisfied(
+    selection: list[int], constraint_softness: float, expected: list[int]
+):
+    """Required items are left out of the removal candidates only while every constraint is satisfied at softness 0."""
+    # --- arrange ----------------------
+    state = _state_with_required_items(k=3, selection=selection)
+    strategy = OptimizationStrategy.guided_swaps(constraint_softness=constraint_softness)
+
+    # --- act --------------------------
+    removal_candidates = strategy._removal_candidates(state)
+
+    # --- assert -----------------------
+    assert removal_candidates.tolist() == expected
+
+
+def test_swap_iteration_makes_no_swap_when_required_items_fill_the_selection():
+    """With every selected item required, an iteration makes no swap and reports a failure."""
+    # --- arrange ----------------------
+    state = _state_with_required_items(k=2, selection=[2, 5])
+    strategy = OptimizationStrategy.random_swaps()
+    strategy.set_seed(0)
+
+    # --- act --------------------------
+    is_successful = strategy._perform_single_iteration(state, progress_frac=0.5)
+
+    # --- assert -----------------------
+    assert is_successful is False
+    assert state.selected_index_array.tolist() == [2, 5]
