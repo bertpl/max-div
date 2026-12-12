@@ -490,7 +490,7 @@ class TabularProgressReporter(ProgressReporter):
         progress = snapshot.progress
         score = snapshot.score
 
-        if snapshot.ignore_infeasible_diversity and (score.constraints < 1.0):
+        if snapshot.ignore_infeasible_diversity and not score.has_all_constraints_satisfied:
             diversity_str = f"({score.diversity:.4e})"  # between brackets if we're ignoring it
         else:
             diversity_str = f"{score.diversity:.6e}"

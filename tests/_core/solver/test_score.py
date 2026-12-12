@@ -48,6 +48,24 @@ def test_score_as_tuple():
     assert score_tuple_2 == (0.1, 0.2, 0.3)
 
 
+@pytest.mark.parametrize(
+    "size, constraints, expected",
+    [
+        (1.0, 1.0, True),
+        (0.9, 1.0, True),  # a selection in the middle of a swap: fewer than k items
+        (1.0, 0.999, False),
+        (0.9, 0.5, False),
+    ],
+)
+def test_score_has_all_constraints_satisfied(size: float, constraints: float, expected: bool):
+    """The constraints score alone decides whether every constraint is satisfied; the size score plays no part."""
+    # --- arrange ----------------------
+    score = Score(size=size, constraints=constraints, diversities=(0.5,))
+
+    # --- act / assert -----------------
+    assert score.has_all_constraints_satisfied == expected
+
+
 @pytest.mark.parametrize("soft", [0.0, 0.2, 0.66, 1.0])
 def test_score_as_tuple_soft_constraints(soft: float):
     # --- arrange ----------------------
