@@ -409,9 +409,6 @@ class SwapBasedOptimizationStrategy(OptimizationStrategy, ABC):
 
         return success
 
-    # --------------------------------------------------------------------------
-    #  Internal methods that can be overridden
-    # --------------------------------------------------------------------------
     def _removal_candidates(self, state: SolverState) -> NDArray[np.int32]:
         """Return the selected items that this iteration's swap may remove, ascending, as a fresh array.
 
@@ -423,9 +420,9 @@ class SwapBasedOptimizationStrategy(OptimizationStrategy, ABC):
         - **Softness above 0:** every selected item is a candidate, because the score comparison then weighs diversity
           against the constraints score and can accept a swap that breaks a constraint.
         - **Every constraint satisfied, softness 0:** the items that a constraint requires in every selection are
-          left out. A swap keeps the selection's size, so removing such an item always breaks its constraint, and at
-          softness 0 the score comparison ranks a selection with a broken constraint below every selection without
-          one, whatever their diversity, so it rejects the swap.
+          left out. A swap cannot add back an item that it removes, so removing such an item leaves its constraint
+          broken. The swap keeps the selection's size, and at softness 0 the score comparison then ranks a selection
+          with a broken constraint below one without, whatever their diversity, so it rejects the swap.
 
         The array is a copy, because a strategy may change the selection while it removes, and the state's
         selected-index array is a view of the state's internal buffer, whose contents change whenever the
@@ -438,6 +435,9 @@ class SwapBasedOptimizationStrategy(OptimizationStrategy, ABC):
         else:
             return state.selected_index_array.copy()
 
+    # --------------------------------------------------------------------------
+    #  Internal methods that can be overridden
+    # --------------------------------------------------------------------------
     def _remove_samples(
         self, state: SolverState, n_to_remove: np.int32, candidate_samples: NDArray[np.int32]
     ) -> NDArray[np.int32]:
