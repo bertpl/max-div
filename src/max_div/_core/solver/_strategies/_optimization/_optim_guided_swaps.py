@@ -61,9 +61,12 @@ class OptimGuidedSwaps(SwapBasedOptimizationStrategy):
             self._rng_state,
         )
 
-    def _samples_to_be_removed(self, state: SolverState, n_to_remove: np.int32) -> NDArray[np.int32]:
+    def _samples_to_be_removed(
+        self, state: SolverState, n_to_remove: np.int32, candidate_samples: NDArray[np.int32]
+    ) -> NDArray[np.int32]:
         return select_items_to_remove(
             state=state,
+            candidates=candidate_samples,
             k=n_to_remove,
             selectivity_modifier=self.remove_selectivity_modifier,
             rng_state=self._rng_state,

@@ -7,12 +7,17 @@ from max_div._core.solver._solver_state import SolverState
 
 
 def select_items_to_remove(
-    state: SolverState, k: np.int32 | int, selectivity_modifier: float, rng_state: NDArray[np.uint64]
+    state: SolverState,
+    candidates: NDArray[np.int32],
+    k: np.int32 | int,
+    selectivity_modifier: float,
+    rng_state: NDArray[np.uint64],
 ) -> NDArray[np.int32]:
-    """Select k items to be removed from the current selection in the provided SolverState.
+    """Select k items to be removed from `candidates`, a subset of the current selection.
 
     Args:
         state: (SolverState) The current solver state containing selected items and other relevant information.
+        candidates: (NDArray[np.int32]) the selected items to choose from; must hold at least k items.
         k: (int) number of items to remove from the selection.
         selectivity_modifier: (float) value in [-1, 1] that modifies the selectivity of the
             diversity-contribution-based probabilities used for sampling items to be removed.
@@ -25,7 +30,7 @@ def select_items_to_remove(
         list of np.int32 indices of the items to be removed from the selection (unique values, unsorted).
     """
     # --- guiding probabilities for removal ------
-    p = state.selected_contribution_array  # this creates a copy
+    p = state.full_contribution_array[candidates]  # new array; contribution of candidates wrt the selection
     exponential_selectivity(
         p_in=p,
         p_out=p,  # in-place
@@ -36,7 +41,7 @@ def select_items_to_remove(
 
     # --- sample ---------------------------------
     return choice(
-        values=state.selected_index_array,
+        values=candidates,
         k=np.int32(k),
         replace=False,
         p=p,

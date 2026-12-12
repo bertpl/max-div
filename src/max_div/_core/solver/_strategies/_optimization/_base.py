@@ -290,9 +290,10 @@ class SwapBasedOptimizationStrategy(OptimizationStrategy, ABC):
     Optionally constraint scores can be treated as soft constraints, in which case diversity score is mixed in with
     the constraint score to a certain degree.  This parameter can also be scheduled.
 
-    Child classes need to implement the way in which...
-      - n items are selected for removal from the current selection
-      - n new items are selected for addition to the current selection
+    Each iteration fixes 2 candidate sets before the swap starts: the selected items that it may remove, and the
+    not-selected items that it may add.  Child classes need to implement the way in which...
+      - n items are selected for removal from the removal candidates
+      - n new items are selected for addition from the add candidates
     """
 
     # --------------------------------------------------------------------------
@@ -342,15 +343,17 @@ class SwapBasedOptimizationStrategy(OptimizationStrategy, ABC):
         - if this swap did not improve the score -> revert to previous selection.
         """
         # --- init -------------------------------
-        n_swap = min(
-            self._determine_swap_size(),
-            state.n_selected,  # we need to remove n_swap samples from selected, so n_selected is lower bound
-            state.n - state.n_selected,  # we need to select n_swap from currently unselected, so this is lower bound
-        )
-
-        # do this now, before the just-removed ones get added to the not_selected ones; we don't want these
-        # just-removed ones to be selected to be added again immediately.
+        # fix both candidate sets now, before the swap changes the selection: a just-removed item must not be
+        # added back in the same swap
+        removal_candidates = self._removal_candidates(state)
         add_candidates = state.not_selected_index_array
+        n_swap = np.int32(
+            min(
+                self._determine_swap_size(),
+                len(removal_candidates),  # we need to remove n_swap of the removal candidates
+                len(add_candidates),  # we need to add n_swap of the add candidates
+            )
+        )
 
         # --- the whole swap is provisional until it proves itself ---
 
@@ -363,7 +366,7 @@ class SwapBasedOptimizationStrategy(OptimizationStrategy, ABC):
             )
 
             # remove
-            _ = self._remove_samples(state, n_swap)
+            _ = self._remove_samples(state, n_swap, removal_candidates)
 
             # add
             _ = self._add_samples(state, n_swap, add_candidates)
@@ -390,9 +393,19 @@ class SwapBasedOptimizationStrategy(OptimizationStrategy, ABC):
     # --------------------------------------------------------------------------
     #  Internal methods that can be overridden
     # --------------------------------------------------------------------------
-    def _remove_samples(self, state: SolverState, n_to_remove: np.int32) -> NDArray[np.int32]:
+    def _removal_candidates(self, state: SolverState) -> NDArray[np.int32]:
+        """Return the selected items that this iteration's swap may remove, ascending, as a fresh array.
+
+        The array is a copy, because a strategy may change the selection while it removes, and the state's
+        selected-index array is a view that shifts in place.
+        """
+        return state.selected_index_array.copy()
+
+    def _remove_samples(
+        self, state: SolverState, n_to_remove: np.int32, candidate_samples: NDArray[np.int32]
+    ) -> NDArray[np.int32]:
         """REMOVE n samples and return the indices of removed samples."""
-        samples_to_remove = self._samples_to_be_removed(state, n_to_remove)
+        samples_to_remove = self._samples_to_be_removed(state, n_to_remove, candidate_samples)
         state.remove_many(samples_to_remove)
         return samples_to_remove
 
@@ -417,10 +430,10 @@ class SwapBasedOptimizationStrategy(OptimizationStrategy, ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def _samples_to_be_removed(self, state: SolverState, n_to_remove: np.int32) -> NDArray[np.int32]:
+    def _samples_to_be_removed(
+        self, state: SolverState, n_to_remove: np.int32, candidate_samples: NDArray[np.int32]
+    ) -> NDArray[np.int32]:
         """Determine which n samples to remove from the current selection.
-
-        The values returned should be indices present in state.selected_index_array.
 
         NOTE: for reproducibility, any random sampling inside this method should use self.next_seed() method of the
               strategy to get a new seed.
@@ -428,6 +441,8 @@ class SwapBasedOptimizationStrategy(OptimizationStrategy, ABC):
         Args:
             state: (SolverState) current solver state, with # selected samples = k
             n_to_remove: (np.int32) number of samples to be removed  (swap size)
+            candidate_samples: (1D np.int32 ndarray) the selected samples that may be removed, ascending; this
+                method should NEVER return samples that are not in this array.
 
         Returns:
             (int32 ndarray) of shape (n,) with indices of samples to be REMOVED
