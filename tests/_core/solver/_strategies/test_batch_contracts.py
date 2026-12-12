@@ -101,10 +101,25 @@ def test_swap_strategy_factories_cover_every_swap_strategy():
     assert set(_SWAP_STRATEGY_FACTORIES) == _subclasses_defined_in_max_div(SwapBasedOptimizationStrategy)
 
 
+# This dict maps the name of each problem of the removal-candidates test to its constraints and k. With required
+# items, k = 4 leaves 2 removal candidates, fewer than the swap size and the candidate count that the factories allow.
+_REMOVAL_TEST_PROBLEMS: dict[str, tuple[list[Constraint], int]] = {
+    "unconstrained": ([], 12),
+    "constrained": ([Constraint(int_set=set(range(20)), min_count=3, max_count=8)], 12),
+    "required items": (
+        [
+            Constraint(int_set={0, 1}, min_count=2, max_count=2),
+            Constraint(int_set=set(range(20)), min_count=3, max_count=4),
+        ],
+        4,
+    ),
+}
+
+
 @pytest.mark.parametrize("strategy_class", list(_SWAP_STRATEGY_FACTORIES), ids=lambda cls: cls.__name__)
-@pytest.mark.parametrize("is_constrained", [False, True], ids=["unconstrained", "constrained"])
+@pytest.mark.parametrize("problem_name", list(_REMOVAL_TEST_PROBLEMS))
 def test_swap_strategies_remove_only_removal_candidates(
-    monkeypatch, strategy_class: type[SwapBasedOptimizationStrategy], is_constrained: bool
+    monkeypatch, strategy_class: type[SwapBasedOptimizationStrategy], problem_name: str
 ):
     """Every item that a swap strategy removes, or scores for removal, is among the removal candidates of its swap."""
     # --- arrange ----------------------
@@ -135,8 +150,8 @@ def test_swap_strategies_remove_only_removal_candidates(
     for method_name in ("remove", "remove_many", "score_after_removal"):
         monkeypatch.setattr(SolverState, method_name, _checked(method_name, removal_candidate_violations, violations))
     vectors = np.random.default_rng(0).random((60, 3)).astype(np.float32)
-    constraints = [Constraint(int_set=set(range(20)), min_count=3, max_count=8)] if is_constrained else None
-    problem = MaxDivProblem.new(vectors, k=12, constraints=constraints)
+    constraints, k = _REMOVAL_TEST_PROBLEMS[problem_name]
+    problem = MaxDivProblem.new(vectors, k=k, constraints=constraints)
     strategy = _SWAP_STRATEGY_FACTORIES[strategy_class]()
     builder = MaxDivSolverBuilder(problem).add_solver_step(OptimizationStep(strategy, iterations(200)))
 

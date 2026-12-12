@@ -13,6 +13,7 @@ from max_div._core.constraints.constraints import (
     _np_con_total_violation,
     _np_con_total_weighted_violation,
     _np_largest_con_index,
+    required_item_mask,
     to_numpy_constraints,
     to_numpy_membership,
 )
@@ -225,6 +226,33 @@ def test_to_numpy_membership():
     # segments are contiguous and in item order, so the payload region is exactly covered
     assert con_membership[0] == 2 * n
     assert con_membership[2 * n - 1] == con_membership.shape[0]
+
+
+@pytest.mark.parametrize(
+    "constraints, expected",
+    [
+        ([], None),
+        ([Constraint(int_set={0, 1, 2}, min_count=2, max_count=3)], None),  # min_count below the set size
+        ([Constraint(int_set={1, 3}, min_count=2, max_count=2)], [False, True, False, True, False]),
+        (
+            [  # overlapping constraints: item 2 is required by 1 of the 2 constraints that it belongs to
+                Constraint(int_set={0, 2}, min_count=2, max_count=2),
+                Constraint(int_set={2, 3, 4}, min_count=1, max_count=3),
+            ],
+            [True, False, True, False, False],
+        ),
+    ],
+)
+def test_required_item_mask(constraints: list[Constraint], expected: list[bool] | None):
+    """An item is required when a constraint's `min_count` equals its `int_set` size; with none required, it is None."""
+    # --- act --------------------------
+    is_required = required_item_mask(constraints, n=5)
+
+    # --- assert -----------------------
+    if expected is None:
+        assert is_required is None
+    else:
+        assert is_required.tolist() == expected
 
 
 def test_to_numpy_membership_accepts_numpy_index():

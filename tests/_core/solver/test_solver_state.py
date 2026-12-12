@@ -90,6 +90,27 @@ def test_solver_state_primary_objective_excludes_the_tie_breakers():
     assert state.primary_objective is primary
 
 
+@pytest.mark.parametrize(
+    "constraints, expected",
+    [
+        ([], [1, 2, 4]),
+        ([Constraint(int_set={2, 5}, min_count=2, max_count=2)], [1, 4]),  # 2 is required; 5 is not selected
+    ],
+)
+def test_selected_not_required_index_array(constraints: list[Constraint], expected: list[int]):
+    """The selected items that no constraint requires come back ascending, as a copy of the state's own array."""
+    # --- arrange ----------------------
+    state = _new_solver_state(constraints)
+    state.add_many(np.array([1, 2, 4], dtype=np.int32))
+
+    # --- act --------------------------
+    not_required = state.selected_not_required_index_array
+
+    # --- assert -----------------------
+    assert not_required.tolist() == expected
+    assert not np.shares_memory(not_required, state.selected_index_array)
+
+
 def test_solver_state_distance_store_raises_for_an_objective_over_several_distances():
     """No single store serves a primary objective over 2 distances, so reading the store raises."""
     # --- arrange ----------------------

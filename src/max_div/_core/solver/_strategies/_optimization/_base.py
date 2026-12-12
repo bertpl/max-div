@@ -347,6 +347,10 @@ class SwapBasedOptimizationStrategy(OptimizationStrategy, ABC):
         # determine both candidate sets now, before the swap changes the selection: the add candidates are the items
         # that are not selected before the removal, so an item that this swap removes is not added back in the same swap
         removal_candidates = self._removal_candidates(state)
+        if len(removal_candidates) == 0:
+            # every selected item is required by a constraint, so there is nothing that a swap may remove
+            _update_success_rate_state(self._success_rate_state, False)
+            return False
         add_candidates = state.not_selected_index_array
         n_swap = np.int32(
             min(
@@ -397,11 +401,22 @@ class SwapBasedOptimizationStrategy(OptimizationStrategy, ABC):
     def _removal_candidates(self, state: SolverState) -> NDArray[np.int32]:
         """Return the selected items that this iteration's swap may remove, ascending, as a fresh array.
 
+        While the selection satisfies every constraint and the constraint softness is 0, the items that a
+        constraint requires in every selection are left out. A swap keeps the selection's size, so a swap that
+        removes such an item ends with that item's constraint broken at the same size, and the hard score
+        comparison always rejects it. In a selection that breaks a constraint, removing a required item can be
+        the only improving swap, because it frees a place in the selection, so every selected item stays a
+        candidate. With a softness above 0, the comparison mixes diversity into the constraints score, so such
+        a swap can be accepted, and every selected item stays a candidate too.
+
         The array is a copy, because a strategy may change the selection while it removes, and the state's
         selected-index array is a view of the state's internal buffer, whose contents change whenever the
         selection changes.
         """
-        return state.selected_index_array.copy()
+        if self.constraint_softness == 0.0 and state.score.has_all_constraints_satisfied:
+            return state.selected_not_required_index_array
+        else:
+            return state.selected_index_array.copy()
 
     def _remove_samples(
         self, state: SolverState, n_to_remove: np.int32, candidate_samples: NDArray[np.int32]

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Changed
+- Speed up solves in which a constraint requires certain items in every selection
 
 ### Deprecated
 
