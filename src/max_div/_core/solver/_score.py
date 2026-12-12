@@ -67,6 +67,19 @@ class Score:  # noqa: PLW1641 — value-semantics-only hot-path object; delibera
         """Return the tie-breaker diversity scores, in the order they break ties."""
         return self.diversities[1:]
 
+    @property
+    def has_all_constraints_satisfied(self) -> bool:
+        """Return whether the scored selection satisfies every constraint, whatever its size.
+
+        The size score plays no part: a selection scored in the middle of a swap holds fewer than k
+        items, and must still be judged on its constraints alone.
+
+        The check `constraints >= 1.0` is exact when every constraint weight is 1. With other weights, floating-point
+        rounding can turn a violation into a constraints score of exactly 1.0, but only when the largest
+        and smallest weights differ by about 16 orders of magnitude.
+        """
+        return self.constraints >= 1.0
+
     # --- helpers --------------------------------
     def as_tuple(self, soft: float = 0.0, ignore_infeasible_diversity: bool = False) -> tuple[float, ...]:
         """Return score as tuple, in order of descending priority, such that tuple-comparison yields correct results.
@@ -78,7 +91,7 @@ class Score:  # noqa: PLW1641 — value-semantics-only hot-path object; delibera
                 constraints_soft = constraints^(1-soft) * diversity^soft
             ignore_infeasible_diversity: If `True`, diversity is set to 0.0 if constraints are not fully satisfied.
         """
-        if ignore_infeasible_diversity and self.constraints < 1.0:
+        if ignore_infeasible_diversity and not self.has_all_constraints_satisfied:
             # set scores of diversity & tie-breakers to 0.0 in case of infeasible solution
             # (also, don't perform 'soft constraint' computation, since that also takes into account diversity)
             return self.size, self.constraints, *[0.0 for _ in self.diversities]

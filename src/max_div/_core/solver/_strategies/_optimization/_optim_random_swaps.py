@@ -29,9 +29,11 @@ class OptimRandomSwaps(SwapBasedOptimizationStrategy):
     def _determine_swap_size(self) -> np.int32:
         return np.int32(1)
 
-    def _samples_to_be_removed(self, state: SolverState, n_to_remove: np.int32) -> NDArray[np.int32]:
+    def _samples_to_be_removed(
+        self, state: SolverState, n_to_remove: np.int32, candidate_samples: NDArray[np.int32]
+    ) -> NDArray[np.int32]:
         return choice(
-            values=state.selected_index_array,
+            values=candidate_samples,
             k=np.int32(1),
             replace=False,
             p=P_UNIFORM,
