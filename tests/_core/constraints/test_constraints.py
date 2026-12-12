@@ -244,7 +244,7 @@ def test_to_numpy_membership():
     ],
 )
 def test_required_item_mask(constraints: list[Constraint], expected: list[bool] | None):
-    """An item is required when a constraint's `min_count` equals its `int_set` size; with none, the mask is None."""
+    """The mask marks the members of each constraint whose `min_count` equals its `int_set` size, or is None."""
     # --- act --------------------------
     is_required = required_item_mask(constraints, n=5)
 

@@ -345,13 +345,25 @@ class SwapBasedOptimizationStrategy(OptimizationStrategy, ABC):
         - if this swap did not improve the score -> revert to previous selection.
         """
         # --- init -------------------------------
-        # determine both candidate sets now, before the swap changes the selection: the add candidates are the items
-        # that are not selected before the removal, so an item that this swap removes is not added back in the same swap
         removal_candidates = self._removal_candidates(state)
+
+        # --- swap -------------------------------
         if len(removal_candidates) == 0:
             # every selected item is required by a constraint, so there is nothing that a swap may remove
-            _update_success_rate_state(self._success_rate_state, False)
-            return False
+            success = False
+        else:
+            success = self._perform_swap(state, removal_candidates)
+
+        # --- update fail/success history --------
+        _update_success_rate_state(self._success_rate_state, success)
+
+        # --- return success flag ----------------
+        return success
+
+    def _perform_swap(self, state: SolverState, removal_candidates: NDArray[np.int32]) -> bool:
+        """Swap items between the selection and the add candidates; keep the swap only if the score does not drop."""
+        # determine the add candidates now, before the swap changes the selection: they are the items that are not
+        # selected before the removal, so an item that this swap removes is not added back in the same swap
         add_candidates = state.not_selected_index_array
         n_swap = np.int32(
             min(
@@ -390,10 +402,6 @@ class SwapBasedOptimizationStrategy(OptimizationStrategy, ABC):
             if success:
                 swap.keep()
 
-        # --- update fail/success history --------
-        _update_success_rate_state(self._success_rate_state, success)
-
-        # --- return success flag ----------------
         return success
 
     # --------------------------------------------------------------------------
@@ -404,17 +412,21 @@ class SwapBasedOptimizationStrategy(OptimizationStrategy, ABC):
 
         Which selected items are candidates depends on the selection and on the constraint softness:
 
-        - **Every constraint satisfied, softness 0:** the items that a constraint requires in every selection are
-          left out. A swap keeps the selection's size, so removing such an item always breaks its constraint, and at
-          softness 0 the score comparison ranks any broken constraint below any diversity gain, so it rejects the swap.
-        - **A constraint broken:** every selected item is a candidate, because removing a required item frees a place
-          in the selection and can be the only swap that improves the score.
+        - **A constraint broken:** every selected item is a candidate, because the score comparison then ranks the
+          constraint violations first, and a swap that removes a required item can still lower them, when the item
+          that it adds fixes more broken constraints than the removal breaks.
         - **Softness above 0:** every selected item is a candidate, because the score comparison then weighs diversity
           against the constraints score and can accept a swap that breaks a constraint.
+        - **Every constraint satisfied, softness 0:** the items that a constraint requires in every selection are
+          left out. A swap keeps the selection's size, so removing such an item always breaks its constraint, and at
+          softness 0 the score comparison ranks a selection with a broken constraint below every selection without
+          one, whatever their diversity, so it rejects the swap.
 
         The array is a copy, because a strategy may change the selection while it removes, and the state's
         selected-index array is a view of the state's internal buffer, whose contents change whenever the
         selection changes.
+
+        The array may be empty; `_perform_single_iteration` then makes no swap and reports a failure.
         """
         if self.constraint_softness == 0.0 and state.score.has_all_constraints_satisfied:
             return state.selected_not_required_index_array

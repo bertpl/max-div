@@ -107,9 +107,10 @@ def test_swap_strategy_factories_cover_every_swap_strategy():
     [
         pytest.param([], 12, id="unconstrained"),
         pytest.param([Constraint(int_set=set(range(20)), min_count=3, max_count=8)], 12, id="constrained"),
-        # items 0 and 1 are required, so while every constraint is satisfied, k = 4 leaves 2 removal candidates: fewer
-        # than the largest swap size and candidate count that _SWAP_STRATEGY_FACTORIES sets, so the test also covers a
-        # strategy that must stay within fewer removal candidates than it asks for
+        # items 0 and 1 are required, so while every constraint is satisfied, k = 4 leaves 2 removal candidates. That
+        # is fewer than the largest swap size and the largest number of removal candidates (nc_remove_max) that
+        # _SWAP_STRATEGY_FACTORIES sets, so this case checks that a strategy removes only removal candidates even when
+        # there are fewer of them than it asks for
         pytest.param(
             [
                 Constraint(int_set={0, 1}, min_count=2, max_count=2),

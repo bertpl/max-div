@@ -206,7 +206,7 @@ def _state_with_required_items(k: int, selection: list[int]) -> SolverState:
     "selection, constraint_softness, expected",
     [
         ([1, 2, 5], 0.0, [1]),  # every constraint is satisfied, so the required items 2 and 5 are left out
-        ([1, 2, 4], 0.0, [1, 2, 4]),  # item 5 is missing, so a constraint is broken: every selected item stays
+        ([1, 2, 4], 0.0, [1, 2, 4]),  # item 5 is missing, so a constraint is broken: every selected item is a candidate
         ([1, 2, 5], 0.5, [1, 2, 5]),  # a softness above 0 can accept a swap that breaks a constraint
     ],
 )

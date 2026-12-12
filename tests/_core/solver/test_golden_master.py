@@ -156,8 +156,8 @@ def _distances_from(vectors: NDArray[np.float32], metric: DistanceMetric) -> NDA
 def _problem(problem_name: str) -> MaxDivProblem:
     """Return the benchmark problem on bit-identical inputs: quantized vectors and a numpy-built distance matrix.
 
-    A name that ends in REQUIRED_ITEMS_SUFFIX gets 1 more constraint, which requires the first and the last item in
-    every selection.
+    When the name ends in REQUIRED_ITEMS_SUFFIX, the problem gets 1 more constraint, which requires the first and the
+    last item in every selection.
     """
     benchmark_name = problem_name.removesuffix(REQUIRED_ITEMS_SUFFIX)
     generated = BenchmarkProblemFactory.construct_problem(
