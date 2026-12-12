@@ -16981,6 +16981,2134 @@
     }
    ]
   },
+  "C1+required|RANDOM|42": {
+   "i_selected": [
+    20,
+    27,
+    32,
+    38,
+    42,
+    47,
+    82,
+    86,
+    91,
+    95
+   ],
+   "score_checkpoints": [
+    {
+     "step_index": 0,
+     "step": "Init SolverState",
+     "size": 0.09090909090909083,
+     "constraints": 0.07692307692307687,
+     "diversity": 0.0,
+     "div_tie_breakers": [
+      0.0
+     ]
+    },
+    {
+     "step_index": 1,
+     "step": "InitRandomSelection(uncon)",
+     "size": 1.0,
+     "constraints": 0.5384615384615384,
+     "diversity": 0.5020173192024231,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.5384615384615384,
+     "diversity": 0.5020173192024231,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.6923076923076923,
+     "diversity": 0.5506612062454224,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.6923076923076923,
+     "diversity": 0.5506612062454224,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.8461538461538461,
+     "diversity": 0.4650798738002777,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.8461538461538461,
+     "diversity": 0.5019211769104004,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.8461538461538461,
+     "diversity": 0.5019211769104004,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.8461538461538461,
+     "diversity": 0.5019211769104004,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.8461538461538461,
+     "diversity": 0.529391348361969,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.8461538461538461,
+     "diversity": 0.529391348361969,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.8461538461538461,
+     "diversity": 0.5329296588897705,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.8461538461538461,
+     "diversity": 0.5329296588897705,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.8461538461538461,
+     "diversity": 0.5329296588897705,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.8461538461538461,
+     "diversity": 0.5329296588897705,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.8461538461538461,
+     "diversity": 0.5329296588897705,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.8461538461538461,
+     "diversity": 0.5329296588897705,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.8461538461538461,
+     "diversity": 0.5329296588897705,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.8461538461538461,
+     "diversity": 0.5352391004562378,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.8461538461538461,
+     "diversity": 0.5352391004562378,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.8461538461538461,
+     "diversity": 0.5352391004562378,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.8461538461538461,
+     "diversity": 0.5352391004562378,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.8461538461538461,
+     "diversity": 0.5352391004562378,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.8461538461538461,
+     "diversity": 0.5374885201454163,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.8461538461538461,
+     "diversity": 0.5374885201454163,
+     "div_tie_breakers": [
+      1.0
+     ]
+    }
+   ]
+  },
+  "C1+required|RANDOM|123": {
+   "i_selected": [
+    1,
+    32,
+    45,
+    54,
+    68,
+    80,
+    81,
+    92,
+    95,
+    99
+   ],
+   "score_checkpoints": [
+    {
+     "step_index": 0,
+     "step": "Init SolverState",
+     "size": 0.09090909090909083,
+     "constraints": 0.07692307692307687,
+     "diversity": 0.0,
+     "div_tie_breakers": [
+      0.0
+     ]
+    },
+    {
+     "step_index": 1,
+     "step": "InitRandomSelection(uncon)",
+     "size": 1.0,
+     "constraints": 0.5384615384615384,
+     "diversity": 0.26414167881011963,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.5384615384615384,
+     "diversity": 0.26414167881011963,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.5384615384615384,
+     "diversity": 0.26414167881011963,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.5384615384615384,
+     "diversity": 0.26414167881011963,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.5384615384615384,
+     "diversity": 0.267252117395401,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.6153846153846154,
+     "diversity": 0.31026026606559753,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.6153846153846154,
+     "diversity": 0.31026026606559753,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.6153846153846154,
+     "diversity": 0.31026026606559753,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.7692307692307692,
+     "diversity": 0.35159727931022644,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.9230769230769231,
+     "diversity": 0.4124041497707367,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.9230769230769231,
+     "diversity": 0.4124041497707367,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.9230769230769231,
+     "diversity": 0.4124041497707367,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.9230769230769231,
+     "diversity": 0.4124041497707367,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.9230769230769231,
+     "diversity": 0.4124041497707367,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.9230769230769231,
+     "diversity": 0.4124041497707367,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.9230769230769231,
+     "diversity": 0.4124041497707367,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.9230769230769231,
+     "diversity": 0.43269336223602295,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.9230769230769231,
+     "diversity": 0.43269336223602295,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.9230769230769231,
+     "diversity": 0.43269336223602295,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.9230769230769231,
+     "diversity": 0.6046165823936462,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.9230769230769231,
+     "diversity": 0.6046165823936462,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.9230769230769231,
+     "diversity": 0.6046165823936462,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.9230769230769231,
+     "diversity": 0.6046165823936462,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimRandomSwaps",
+     "size": 1.0,
+     "constraints": 0.9230769230769231,
+     "diversity": 0.6046165823936462,
+     "div_tie_breakers": [
+      1.0
+     ]
+    }
+   ]
+  },
+  "C1+required|GUIDED|42": {
+   "i_selected": [
+    0,
+    42,
+    54,
+    67,
+    79,
+    80,
+    90,
+    95,
+    96,
+    99
+   ],
+   "score_checkpoints": [
+    {
+     "step_index": 0,
+     "step": "Init SolverState",
+     "size": 0.09090909090909083,
+     "constraints": 0.07692307692307687,
+     "diversity": 0.0,
+     "div_tie_breakers": [
+      0.0
+     ]
+    },
+    {
+     "step_index": 1,
+     "step": "InitRandomSelection(uncon)",
+     "size": 1.0,
+     "constraints": 0.5384615384615384,
+     "diversity": 0.5020173192024231,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.27421683073043823,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.27421683073043823,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.30976200103759766,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.5161259174346924,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.5161259174346924,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.5161259174346924,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.5161259174346924,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.5161259174346924,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.5161259174346924,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.5440147519111633,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.5440147519111633,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.5440147519111633,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.5440147519111633,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.5440147519111633,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.5440147519111633,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.6375691294670105,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.6600132584571838,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.6600132584571838,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.7566925287246704,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.7677710652351379,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.7677710652351379,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.7677710652351379,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.7677710652351379,
+     "div_tie_breakers": [
+      1.0
+     ]
+    }
+   ]
+  },
+  "C1+required|GUIDED|123": {
+   "i_selected": [
+    0,
+    50,
+    62,
+    65,
+    81,
+    86,
+    91,
+    94,
+    97,
+    99
+   ],
+   "score_checkpoints": [
+    {
+     "step_index": 0,
+     "step": "Init SolverState",
+     "size": 0.09090909090909083,
+     "constraints": 0.07692307692307687,
+     "diversity": 0.0,
+     "div_tie_breakers": [
+      0.0
+     ]
+    },
+    {
+     "step_index": 1,
+     "step": "InitRandomSelection(uncon)",
+     "size": 1.0,
+     "constraints": 0.5384615384615384,
+     "diversity": 0.26414167881011963,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 0.9230769230769231,
+     "diversity": 0.32210788130760193,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 0.9230769230769231,
+     "diversity": 0.5029910206794739,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 0.9230769230769231,
+     "diversity": 0.5029910206794739,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.39934155344963074,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.4858604371547699,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.4858604371547699,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.4858604371547699,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.4858604371547699,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.4858604371547699,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.4858604371547699,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.4858604371547699,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.4858604371547699,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.5600441694259644,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.5600441694259644,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.5600441694259644,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.5745299458503723,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.6404964923858643,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.6404964923858643,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.6411337852478027,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.6411337852478027,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.7815698981285095,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.7815698981285095,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimGuidedSwaps(1-9)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.7815698981285095,
+     "div_tie_breakers": [
+      1.0
+     ]
+    }
+   ]
+  },
+  "C1+required|SMART|42": {
+   "i_selected": [
+    0,
+    29,
+    51,
+    55,
+    76,
+    82,
+    86,
+    95,
+    96,
+    99
+   ],
+   "score_checkpoints": [
+    {
+     "step_index": 0,
+     "step": "Init SolverState",
+     "size": 0.09090909090909083,
+     "constraints": 0.07692307692307687,
+     "diversity": 0.0,
+     "div_tie_breakers": [
+      0.0
+     ]
+    },
+    {
+     "step_index": 1,
+     "step": "InitMostFeasible",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.34612780809402466,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.4796474874019623,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.5705984830856323,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.5705984830856323,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.5705984830856323,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.6269640326499939,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.6460542678833008,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.6652556657791138,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.6890552639961243,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.7280935645103455,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.7711923122406006,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.7711923122406006,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.8591616153717041,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.8591616153717041,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.8591616153717041,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.8591616153717041,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.8591616153717041,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.8591616153717041,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.8591616153717041,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.8591616153717041,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.8591616153717041,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.8591616153717041,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.8591616153717041,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.8591616153717041,
+     "div_tie_breakers": [
+      1.0
+     ]
+    }
+   ]
+  },
+  "C1+required|SMART|123": {
+   "i_selected": [
+    0,
+    51,
+    54,
+    71,
+    73,
+    79,
+    91,
+    93,
+    96,
+    99
+   ],
+   "score_checkpoints": [
+    {
+     "step_index": 0,
+     "step": "Init SolverState",
+     "size": 0.09090909090909083,
+     "constraints": 0.07692307692307687,
+     "diversity": 0.0,
+     "div_tie_breakers": [
+      0.0
+     ]
+    },
+    {
+     "step_index": 1,
+     "step": "InitMostFeasible",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.2903425991535187,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.34290966391563416,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.5020910501480103,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.5849021077156067,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.5849021077156067,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.6099211573600769,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.6421297788619995,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.6421297788619995,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.6421297788619995,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.6421297788619995,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.6421297788619995,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.6421297788619995,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.6421297788619995,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.7338528633117676,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.7338528633117676,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.7338528633117676,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.7338528633117676,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.7338528633117676,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.7338528633117676,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.7338528633117676,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.7494144439697266,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.7494144439697266,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.7494144439697266,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-8,8,8)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.7494144439697266,
+     "div_tie_breakers": [
+      1.0
+     ]
+    }
+   ]
+  },
+  "C1+required|THOROUGH|42": {
+   "i_selected": [
+    0,
+    29,
+    51,
+    55,
+    76,
+    82,
+    86,
+    95,
+    96,
+    99
+   ],
+   "score_checkpoints": [
+    {
+     "step_index": 0,
+     "step": "Init SolverState",
+     "size": 0.09090909090909083,
+     "constraints": 0.07692307692307687,
+     "diversity": 0.0,
+     "div_tie_breakers": [
+      0.0
+     ]
+    },
+    {
+     "step_index": 1,
+     "step": "InitMostFeasible",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.34612780809402466,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.4796474874019623,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.5705984830856323,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.5705984830856323,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.5705984830856323,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.6269640326499939,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.6460542678833008,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.6652556657791138,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.6890552639961243,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.7280935645103455,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.7711923122406006,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.7711923122406006,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.8591616153717041,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.8591616153717041,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.8591616153717041,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.8591616153717041,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.8591616153717041,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.8591616153717041,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.8591616153717041,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.8591616153717041,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.8591616153717041,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.8591616153717041,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.8591616153717041,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.8591616153717041,
+     "div_tie_breakers": [
+      1.0
+     ]
+    }
+   ]
+  },
+  "C1+required|THOROUGH|123": {
+   "i_selected": [
+    0,
+    51,
+    54,
+    67,
+    71,
+    79,
+    89,
+    91,
+    95,
+    99
+   ],
+   "score_checkpoints": [
+    {
+     "step_index": 0,
+     "step": "Init SolverState",
+     "size": 0.09090909090909083,
+     "constraints": 0.07692307692307687,
+     "diversity": 0.0,
+     "div_tie_breakers": [
+      0.0
+     ]
+    },
+    {
+     "step_index": 1,
+     "step": "InitMostFeasible",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.2903425991535187,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.34290966391563416,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.5020910501480103,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.5849021077156067,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.5849021077156067,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.6099211573600769,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.6421297788619995,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.6421297788619995,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.6421297788619995,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.6421297788619995,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.6732504963874817,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.7179791927337646,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.721490204334259,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.721490204334259,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.721490204334259,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.721490204334259,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.7260375022888184,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.7260375022888184,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.7260375022888184,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.7260375022888184,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.7322697043418884,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.7322697043418884,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.7322697043418884,
+     "div_tie_breakers": [
+      1.0
+     ]
+    },
+    {
+     "step_index": 2,
+     "step": "OptimSmartSwaps(1-64,64,64)",
+     "size": 1.0,
+     "constraints": 1.0,
+     "diversity": 0.7322697043418884,
+     "div_tie_breakers": [
+      1.0
+     ]
+    }
+   ]
+  },
   "parallel|dynamic3|U1|SMART|42": {
    "i_selected": [
     0,
