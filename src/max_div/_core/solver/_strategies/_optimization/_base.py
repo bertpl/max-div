@@ -290,7 +290,7 @@ class SwapBasedOptimizationStrategy(OptimizationStrategy, ABC):
     Optionally constraint scores can be treated as soft constraints, in which case diversity score is mixed in with
     the constraint score to a certain degree.  This parameter can also be scheduled.
 
-    Each iteration fixes 2 candidate sets before the swap starts: the selected items that it may remove, and the
+    Each iteration determines 2 candidate sets before the swap starts: the selected items that it may remove, and the
     not-selected items that it may add.  Child classes need to implement the way in which...
       - n items are selected for removal from the removal candidates
       - n new items are selected for addition from the add candidates
@@ -343,15 +343,15 @@ class SwapBasedOptimizationStrategy(OptimizationStrategy, ABC):
         - if this swap did not improve the score -> revert to previous selection.
         """
         # --- init -------------------------------
-        # fix both candidate sets now, before the swap changes the selection: a just-removed item must not be
-        # added back in the same swap
+        # determine both candidate sets now, before the swap changes the selection; the add candidates then exclude
+        # the items that this swap removes, so a just-removed item is not added back in the same swap
         removal_candidates = self._removal_candidates(state)
         add_candidates = state.not_selected_index_array
         n_swap = np.int32(
             min(
                 self._determine_swap_size(),
-                len(removal_candidates),  # we need to remove n_swap of the removal candidates
-                len(add_candidates),  # we need to add n_swap of the add candidates
+                len(removal_candidates),
+                len(add_candidates),
             )
         )
 
@@ -397,7 +397,8 @@ class SwapBasedOptimizationStrategy(OptimizationStrategy, ABC):
         """Return the selected items that this iteration's swap may remove, ascending, as a fresh array.
 
         The array is a copy, because a strategy may change the selection while it removes, and the state's
-        selected-index array is a view that shifts in place.
+        selected-index array is a view of the state's internal buffer, whose contents change whenever the
+        selection changes.
         """
         return state.selected_index_array.copy()
 

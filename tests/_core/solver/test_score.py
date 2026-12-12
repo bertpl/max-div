@@ -52,7 +52,7 @@ def test_score_as_tuple():
     "size, constraints, expected",
     [
         (1.0, 1.0, True),
-        (0.9, 1.0, True),  # a selection in the middle of a swap: fewer than k items
+        (0.9, 1.0, True),  # a selection in the middle of a swap holds fewer than k items
         (1.0, 0.999, False),
         (0.9, 0.5, False),
     ],

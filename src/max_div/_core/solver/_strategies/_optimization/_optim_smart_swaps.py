@@ -163,8 +163,8 @@ class OptimSmartSwaps(SwapBasedOptimizationStrategy):
             # -----------------------------------
 
             # 1) select 'nc' and 'nc' candidates
-            nc = min(self.nc_remove, len(remaining_candidates))  # can't select nc if nc > number of candidates
-            candidates_for_removal = select_items_to_remove(
+            nc = min(self.nc_remove, len(remaining_candidates))
+            trial_removals = select_items_to_remove(
                 state=state,
                 candidates=remaining_candidates,
                 k=np.int32(nc),
@@ -175,7 +175,7 @@ class OptimSmartSwaps(SwapBasedOptimizationStrategy):
             # 2) select best candidate
             best_sample: np.int32 = np.int32(-1)
             best_score_tuple: tuple | None = None
-            for i_cand in candidates_for_removal:
+            for i_cand in trial_removals:
                 cand_score_tuple = state.score_after_removal(i_cand).as_tuple(
                     soft=self.constraint_softness,
                     ignore_infeasible_diversity=self.ignore_infeasible_diversity,

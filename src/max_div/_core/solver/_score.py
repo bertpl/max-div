@@ -72,9 +72,11 @@ class Score:  # noqa: PLW1641 — value-semantics-only hot-path object; delibera
         """Return whether the scored selection satisfies every constraint, whatever its size.
 
         The size score plays no part: a selection scored in the middle of a swap holds fewer than k
-        items, and must still be judged on its constraints alone.  The test is exact for unit
-        constraint weights; with weights, a violation rounds to a perfect constraints score only when
-        the weights span about 16 orders of magnitude.
+        items, and must still be judged on its constraints alone.
+
+        The comparison is exact when every constraint weight is 1. With other weights, floating-point
+        rounding can turn a violation into a constraints score of exactly 1.0, but only when the largest
+        and smallest weights differ by about 16 orders of magnitude.
         """
         return self.constraints >= 1.0
 
