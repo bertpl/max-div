@@ -85,6 +85,8 @@ repos:
         exclude: ^docs/benchmarks/third_party/head_to_head/images/.*\.svg$
       - id: check-added-large-files
         args: [--maxkb=512]
+        # The base image of the README splash is a full-resolution picture, larger than the limit.
+        exclude: ^images/splash/splash\.webp$
       - id: check-merge-conflict
       - id: check-case-conflict
       - id: debug-statements
