@@ -86,7 +86,7 @@ repos:
       - id: check-added-large-files
         args: [--maxkb=512]
         # The base image of the README splash is a full-resolution picture, larger than the limit.
-        exclude: ^images/splash/splash\.webp$
+        exclude: ^images/splash/splash_without_version\.webp$
       - id: check-merge-conflict
       - id: check-case-conflict
       - id: debug-statements

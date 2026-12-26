@@ -150,11 +150,11 @@ class StampReadmeAndSplashThenCommitStep(ReleaseCommitPhaseStep):
 
     @staticmethod
     def _stamp_splash(version: str) -> None:
-        """Stamp the release version onto the committed splash webp (needs ImageMagick).
+        """Stamp the release version onto the splash image (needs ImageMagick).
 
-        ``create_splash_with_version.sh`` adds the version to the committed, version-independent
-        base image. This method exits with an error if ``magick`` is absent, since a
-        maintainer-driven release must produce the real asset.
+        This method runs ``create_splash_with_version.sh``, which adds the version to the
+        version-independent base image. It exits with an error if ``magick`` is absent, because
+        the release commit must contain a splash image that shows the release version.
         """
         if shutil.which("magick") is None:
             fail_with_message("ImageMagick ('magick') is required to stamp the release splash but was not found")
