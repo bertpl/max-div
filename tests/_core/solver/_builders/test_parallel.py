@@ -8,7 +8,7 @@ from max_div._core._warnings import ParallelSolvingWarning
 from max_div._core.problem import MaxDivProblem
 from max_div._core.solver._builders import MaxDivSolverBuilder, ParallelMaxDivSolverBuilder
 from max_div._core.solver._builders._parallel import _resolve_group_sizes
-from max_div._core.solver._duration import iterations, seconds
+from max_div._core.solver._duration import TargetDuration, iterations, seconds
 from max_div._core.solver._parallel import (
     DEFAULT_GROUP_MERGE_RATE,
     FixedExchangeIntervalRule,
@@ -33,10 +33,10 @@ def _problem() -> MaxDivProblem:
     return MaxDivProblem.new(np.random.default_rng(20260809).random((80, 3)).astype(np.float32), k=8)
 
 
-def _solve_dynamic(n_workers: int, seed: int = 5) -> ParallelMaxDivSolution:
-    """Solve the shared test problem on the dynamic path, with the given worker count."""
+def _solve_dynamic(n_workers: int, seed: int = 5, *, budget: TargetDuration = _BUDGET) -> ParallelMaxDivSolution:
+    """Solve the shared test problem on the dynamic path, with the given worker count and budget."""
     builder = ParallelMaxDivSolverBuilder(_problem()).with_seed(seed)
-    return builder.with_workers(_BUDGET, n_workers).build().solve()
+    return builder.with_workers(budget, n_workers).build().solve()
 
 
 def _solve_custom(workers, seed: int = 5, n_groups: int | None = None) -> ParallelMaxDivSolution:
@@ -48,10 +48,11 @@ def _solve_custom(workers, seed: int = 5, n_groups: int | None = None) -> Parall
 # ==================================================================================================
 #  Solving
 # ==================================================================================================
-def test_a_parallel_solve_returns_an_ordinary_solution():
+@pytest.mark.parametrize("budget", [_BUDGET, seconds(1.0)])
+def test_a_parallel_solve_returns_an_ordinary_solution(budget):
     """The winner is a MaxDivSolution, so code written for a single solve keeps working."""
     # --- arrange / act ----------------
-    solution = _solve_dynamic(2)
+    solution = _solve_dynamic(2, budget=budget)
 
     # --- assert -----------------------
     assert solution.i_selected.size == 8
@@ -406,14 +407,13 @@ def test_custom_worker_groups_default_to_groups_of_about_four():
     assert solver._worker_grouping.initial_assignment == [0, 0, 0, 0, 1, 1, 1, 1]
 
 
-# A worker's first iteration loads the numba functions from the disk cache, which takes up to about 0.2 s on a
-# slow CI runner and counts against the time budget. Groups merge only at exchanges after that first iteration,
-# so the time budget is long enough to leave room for them.
-@pytest.mark.parametrize("budget", [seconds(1.0), iterations(200)])
-def test_a_dynamic_solve_returns_a_valid_solution_and_records_its_dissolutions(budget):
-    """A dynamic solve produces an ordinary solution that carries the schedule's changes."""
+# The budget is in iterations, because a time budget can run out before a group dissolves, meaning that its workers
+# move to another group. Groups dissolve only when the workers exchange results, and a worker's time budget keeps
+# running while it waits for a slower worker.
+def test_a_dynamic_solve_on_an_iteration_budget_records_its_dissolutions():
+    """A dynamic solve on an iteration budget returns a full selection and records the group that dissolved."""
     # --- arrange ----------------------
-    solver = ParallelMaxDivSolverBuilder(_problem()).with_seed(5).with_workers(budget, 2).build()
+    solver = ParallelMaxDivSolverBuilder(_problem()).with_seed(5).with_workers(iterations(200), 2).build()
 
     # --- act --------------------------
     solution = solver.solve(verbosity=Verbosity.SILENT)
