@@ -406,14 +406,10 @@ def test_custom_worker_groups_default_to_groups_of_about_four():
     assert solver._worker_grouping.initial_assignment == [0, 0, 0, 0, 1, 1, 1, 1]
 
 
-# A worker's first iteration loads the numba functions from the disk cache, which takes up to about 0.2 s on a
-# slow CI runner and counts against the time budget. Groups merge only at exchanges after that first iteration,
-# so the time budget is long enough to leave room for them.
-@pytest.mark.parametrize("budget", [seconds(1.0), iterations(200)])
-def test_a_dynamic_solve_returns_a_valid_solution_and_records_its_dissolutions(budget):
-    """A dynamic solve produces an ordinary solution that carries the schedule's changes."""
+def test_a_dynamic_solve_on_an_iteration_budget_records_its_dissolutions():
+    """A dynamic solve on an iteration budget produces an ordinary solution that carries the schedule's changes."""
     # --- arrange ----------------------
-    solver = ParallelMaxDivSolverBuilder(_problem()).with_seed(5).with_workers(budget, 2).build()
+    solver = ParallelMaxDivSolverBuilder(_problem()).with_seed(5).with_workers(iterations(200), 2).build()
 
     # --- act --------------------------
     solution = solver.solve(verbosity=Verbosity.SILENT)
@@ -425,6 +421,22 @@ def test_a_dynamic_solve_returns_a_valid_solution_and_records_its_dissolutions(b
     assert change.reassignments  # the freed worker was re-pointed
     assert change.n_alive_groups_after == 1
     assert 0.0 <= change.elapsed.t_elapsed_sec <= solution.duration.t_elapsed_sec
+
+
+# This test does not assert a dissolution, because a time budget does not guarantee one. Groups dissolve only at an
+# exchange, and at the first exchange every worker waits for the slowest one while its own time budget runs. When a
+# worker starts late, as on a busy CI runner, the budget can be spent before an exchange that dissolves a group.
+def test_a_dynamic_solve_on_a_time_budget_returns_an_ordinary_solution():
+    """A dynamic solve on a time budget produces an ordinary solution, also when no group dissolved."""
+    # --- arrange ----------------------
+    solver = ParallelMaxDivSolverBuilder(_problem()).with_seed(5).with_workers(seconds(1.0), 2).build()
+
+    # --- act --------------------------
+    solution = solver.solve(verbosity=Verbosity.SILENT)
+
+    # --- assert -----------------------
+    assert solution.i_selected.size == 8
+    assert solution.initial_worker_groups == [0, 1]
 
 
 def _record_of(solution: ParallelMaxDivSolution) -> dict:
