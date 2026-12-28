@@ -210,7 +210,7 @@ class MaxDivProblem(ABC):
         Args:
             vectors: 2D numpy array of shape ``(n, d)`` with at least 3 rows.
                 Converted to ``float32`` and C-contiguous layout automatically if needed.
-                All values must be finite as ``float32``.
+                All values must be finite, also after the conversion to ``float32``.
             k: Number of items to select (must satisfy ``2 <= k <= n``).
             distance_metric: Distance metric for pairwise distances.
             diversity_metric: Diversity metric to maximize; a `HybridDiversityMetric` term over its own
@@ -275,7 +275,7 @@ class VectorMaxDivProblem(MaxDivProblem):
 
     # --- flavor-specific ------------------------
     def _convert_and_validate_data(self) -> None:
-        """Require at least 3 finite vectors with at least 1 dimension, and store them float32 C-contiguous."""
+        """Require at least 3 vectors with at least 1 dimension, all finite, and store them float32 C-contiguous."""
         vectors = np.asarray(self.vectors)
         if vectors.ndim != 2:
             raise ValueError("Vectors must be a 2D numpy array.")
@@ -284,7 +284,7 @@ class VectorMaxDivProblem(MaxDivProblem):
         if vectors.shape[1] == 0:
             raise ValueError("Vectors must have at least 1 dimension.")
         # every distance function expects float32 C-contiguous vectors
-        with np.errstate(over="ignore"):  # a value too large for float32 becomes inf, which raises below
+        with np.errstate(over="ignore"):  # a value too large for float32 becomes inf, which the check below rejects
             converted = np.ascontiguousarray(vectors, dtype=np.float32)
         is_finite = np.isfinite(converted)
         if not is_finite.all():

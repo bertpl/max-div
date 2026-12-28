@@ -130,13 +130,13 @@ def test_problem_rejects_malformed_vectors_or_k(entry_point: str, ndims: int, n:
 
 
 @pytest.mark.parametrize(
-    "value, reported",
+    "value, reported_value",
     [(np.nan, "nan"), (np.inf, "inf"), (-np.inf, "-inf"), (1e39, "inf")],
     ids=["nan", "inf", "-inf", "too-large-for-float32"],
 )
 @pytest.mark.parametrize("entry_point", _ENTRY_POINTS)
-def test_problem_rejects_vectors_that_are_not_finite_as_float32(entry_point: str, value: float, reported: str):
-    """The error names the first row with a non-finite value, and no numpy overflow warning precedes it."""
+def test_problem_rejects_vectors_that_are_not_finite_as_float32(entry_point: str, value: float, reported_value: str):
+    """The error names the first row with a non-finite value, and no numpy overflow warning precedes the error."""
     # --- arrange ----------------------
     vectors = np.ones((10, 5), dtype=np.float64)
     vectors[3, 1] = value
@@ -147,7 +147,9 @@ def test_problem_rejects_vectors_that_are_not_finite_as_float32(entry_point: str
         warnings.simplefilter("error")
         with pytest.raises(ValueError) as exc_info:
             _ = _vector_problem(entry_point, vectors, 3)
-    assert str(exc_info.value) == (f"Vectors must all be finite (no NaN or inf) as float32; found {reported} in row 3.")
+    assert str(exc_info.value) == (
+        f"Vectors must all be finite (no NaN or inf) as float32; found {reported_value} in row 3."
+    )
 
 
 @pytest.mark.parametrize("entry_point", _ENTRY_POINTS)
