@@ -93,7 +93,7 @@ def test_expanding_producer_writes_each_distance_to_both_halves():
     condensed = np.array([1.0, 2.0, 3.0], dtype=np.float32)
 
     # --- act --------------------------
-    data_matrix = ExpandingDataMatrixProducer(condensed, 3).produce(1, InProcessDataMatrixAllocator())
+    data_matrix = ExpandingDataMatrixProducer(condensed, n=3).produce(1, InProcessDataMatrixAllocator())
 
     # --- assert -----------------------
     np.testing.assert_array_equal(data_matrix.array, squareform(condensed))
@@ -130,7 +130,7 @@ def test_computing_16bit_producer_returns_the_data_matrix_that_its_function_retu
         (AdoptingDataMatrixProducer(np.zeros((4, 3), dtype=np.float32)), True, 48),
         (ComputingDataMatrixProducer((5, 5), print), False, 100),
         (ComputingDataMatrixProducer((5, 5), print), True, 100),
-        (ExpandingDataMatrixProducer(np.zeros(10, dtype=np.float32), 5), False, 100),
+        (ExpandingDataMatrixProducer(np.zeros(10, dtype=np.float32), n=5), False, 100),
         (Computing16BitDataMatrixProducer((5, 5), print), False, 50),
     ],
     ids=["adopted-in-place", "adopted-copied", "computed", "computed-adopted-copied", "expanded", "computed-16-bit"],

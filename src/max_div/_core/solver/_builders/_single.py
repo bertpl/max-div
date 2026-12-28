@@ -114,6 +114,9 @@ class MaxDivSolverBuilder(SolverBuilderBase):
         produces the data matrices, so their cost is part of the solve and a large matrix is not held
         between building the solver and running it.
 
+        It issues a `DistanceStorageWarning` when the solve allocates full matrices and its data matrices
+        together take most of the machine's physical memory.
+
         Raises:
             ValueError: If any of these holds:
 

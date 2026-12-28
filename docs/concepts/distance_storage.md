@@ -22,7 +22,7 @@ solver = (
   become feasible. Available only when the problem is built from vectors; selecting `LAZY` for a
   problem built via `from_distances` makes `build()` raise a `ValueError`.
     - A [custom distance function](glossary.md#custom-distance-function) works with `LAZY` too, so a distance that max-div does not implement does not need a full matrix.
-- **`FULL_MATRIX_16BIT`** — a full `n x n` matrix with 16 bits per distance, which takes half the memory of `FULL_MATRIX`, and rounds each distance by at most 0.025%.
+- **`FULL_MATRIX_16BIT`** — a full `n x n` matrix with 16 bits per distance, which takes half the memory of `FULL_MATRIX`, and rounds each distance by at most 0.025%, or by more when the distance is [very small](#choosing-a-storage-type).
 - **`AUTO`** (default) — picks `FULL_MATRIX` or `LAZY` per distance:
     - **Vector problems:** a full matrix for every distance when all the full matrices together fit in half of the total RAM, since reading a distance from a full matrix is faster than computing it under any metric.
         - **When the matrices do not all fit,** the distances that are most expensive to compute get the full matrices and the rest are lazy; an `along_axis` distance is the cheapest to compute, so it is the first to stay lazy.
@@ -40,9 +40,11 @@ solver = (
 | During the search | fast | fast | slower, most for metrics that are expensive to compute |
 | Chosen by `AUTO` | when it fits in half of the RAM | never | when a full matrix does not fit in half of the RAM |
 
-A full matrix holds each pair of items twice, so 8 bytes per pair are 4 bytes per matrix element. The rounding error is relative to the 32-bit distance.
+A full matrix holds each pair of items twice, so 8 bytes per pair are 4 bytes per matrix element. The rounding error is relative to the distance that `FULL_MATRIX` stores.
 
-**`FULL_MATRIX_16BIT` is meant for problems that are too large for `FULL_MATRIX`**, and for which `LAZY` is slow. It fits about 1.4 times as many items in the same memory:
+For `FULL_MATRIX_16BIT`, max-div computes each distance once to find the largest one, which determines how the distances are rounded, and once more to fill the matrix.
+
+**`FULL_MATRIX_16BIT` is meant for problems that are too large for `FULL_MATRIX`**, and for which `LAZY` is slow. A 16-bit matrix fits about 1.4 times as many items as a 32-bit one in the same memory:
 
 ```python
 solver = (
@@ -53,7 +55,7 @@ solver = (
 )
 ```
 
-- **Very small distances keep fewer digits.** The error of 0.025% holds for distances down to about a billionth of the largest one. For `l2s_euclidean_squared()`, those distances are squared, so the error of 0.025% holds for 2 items whose Euclidean distance is at least about 1/32,000 of the largest one.
+- **Very small distances keep fewer digits.** The error of 0.025% holds for distances down to about a billionth of the largest one. `l2s_euclidean_squared()` gives squared distances, so there the error of 0.025% holds for 2 items whose Euclidean distance is at least about 1/32,000 of the largest Euclidean distance.
 - **Only a distance of 0 is stored as 0.** A distance that is too small for the format is stored as the smallest value above 0, so different items never look like duplicates.
 - **Invalid distances raise an error.** `solve()` raises a `ValueError` when the metric gives an infinite, NaN or negative distance, because a 16-bit matrix cannot hold one.
 
@@ -63,7 +65,7 @@ For a problem built via `from_distances`, 16-bit storage is available whenever m
 
 | Your distances | Solve | `FULL_MATRIX` | `FULL_MATRIX_16BIT` |
 |---|---|---|---|
-| Square matrix | single | 4 n² bytes, reads your matrix | not available: `build()` raises a `ValueError` |
+| Square matrix | single | 4 n² bytes: the solver reads your matrix without copying it | not available: `build()` raises a `ValueError` |
 | Square matrix | [parallel](parallel_solving.md) | 8 n² bytes | 6 n² bytes |
 | Condensed vector | single or parallel | 6 n² bytes | 4 n² bytes |
 

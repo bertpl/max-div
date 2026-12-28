@@ -43,7 +43,7 @@ GIB = 2**30
 L2 = DistanceMetric.l2_euclidean()
 L1 = DistanceMetric.l1_manhattan()
 COSINE = DistanceMetric.cosine()
-# every storage type that a distance store can have
+# This list holds every storage type that a distance store can have.
 CONCRETE_STORAGE_TYPES = [
     storage_type for storage_type in DistanceStorageType if storage_type != DistanceStorageType.AUTO
 ]
@@ -168,7 +168,7 @@ def test_equal_declared_specs_get_one_store():
 # ==================================================================================================
 #  Policy
 # ==================================================================================================
-@pytest.mark.parametrize("storage_type", [DistanceStorageType.FULL_MATRIX, DistanceStorageType.LAZY])
+@pytest.mark.parametrize("storage_type", CONCRETE_STORAGE_TYPES)
 def test_explicit_choice_passes_through(storage_type: DistanceStorageType):
     """A pinned storage type is the resolved one, whatever the memory."""
     # --- act / assert -----------------
@@ -331,7 +331,7 @@ def test_supplied_distances_are_converted_to_16_bit_where_the_solve_builds_a_mat
 
 
 def test_16_bit_storage_is_refused_where_the_solve_reads_the_users_own_matrix():
-    """A single solve reads a square matrix without a copy, so a 16-bit copy would add memory."""
+    """16-bit storage raises an error for a single solve of a square matrix, which is read without a copy."""
     # --- act --------------------------
     with pytest.raises(ValueError) as exc_info:
         _decide_over_problem(_distance_problem("square"), DistanceStorageType.FULL_MATRIX_16BIT)
@@ -462,7 +462,7 @@ def test_the_memory_check_is_silent_below_80_percent_and_without_full_matrices(
 
 
 def test_the_plan_warns_from_80_percent_of_the_memory():
-    """A plan compares the bytes of its full matrices, in the element type that it chose, with the total RAM."""
+    """A plan warns when its full matrices, at the bytes per distance of its storage type, take 80% of the RAM."""
     # --- arrange ----------------------
     bytes_32bit = data_matrix_bytes((10, 10), np.float32)
 
@@ -513,7 +513,11 @@ def test_fitting_in_memory_counts_the_copies_of_adopted_arrays_only_when_they_ar
 # ==================================================================================================
 @pytest.mark.parametrize(
     "storage_type, expected_kind",
-    [(DistanceStorageType.FULL_MATRIX, KIND_FULL_MATRIX), (DistanceStorageType.LAZY, KIND_LAZY)],
+    [
+        (DistanceStorageType.FULL_MATRIX, KIND_FULL_MATRIX),
+        (DistanceStorageType.FULL_MATRIX_16BIT, KIND_FULL_MATRIX),
+        (DistanceStorageType.LAZY, KIND_LAZY),
+    ],
 )
 def test_each_storage_type_builds_a_store_of_its_kind(storage_type: DistanceStorageType, expected_kind: np.int32):
     """Each storage type builds a store of the matching kind over the problem's items."""

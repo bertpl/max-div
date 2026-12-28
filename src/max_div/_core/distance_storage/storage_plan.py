@@ -5,8 +5,13 @@ matrix, `USER_MATRIX_ID`: the problem's vectors, or the distances that it was gi
 `DistanceStoragePlan.decide` turns those declared objectives into a plan:
 
 - the resolved objectives, whose distance specs each name the data matrix that their distance
-  store reads: the user's data matrix, a full distance matrix computed from the vectors, a 16-bit
-  copy of the user's distances, or the vectors preprocessed for a metric;
+  store reads, which is 1 of these:
+
+  - the user's data matrix;
+  - a full distance matrix computed from the vectors;
+  - a 16-bit copy of the user's distances;
+  - the vectors preprocessed for a metric;
+
 - the producer of every data matrix that a resolved spec reads, by matrix id;
 - the storage type of each distance store, which the solution reports.
 
@@ -33,8 +38,6 @@ from max_div._core.metrics._distance import (
     VectorDistanceSpec,
     compute_full_matrix,
     compute_full_matrix_16bit,
-    convert_condensed_float32_to_full_uint16,
-    convert_full_float32_to_full_uint16,
 )
 
 from .data_matrix_producer import (
@@ -42,7 +45,6 @@ from .data_matrix_producer import (
     Computing16BitDataMatrixProducer,
     ComputingDataMatrixProducer,
     DataMatrixProducer,
-    ExpandingDataMatrixProducer,
 )
 from .memory_budget import AUTO_MEMORY_FRACTION, WARNING_MEMORY_FRACTION, data_matrix_bytes
 from .storage import DistanceStorageType, DistanceStorageTypes
@@ -147,37 +149,6 @@ class DistanceStoragePlan:
         ]
 
     @staticmethod
-    def _build_producer_of_16bit_user_distances(
-        user_data_matrix_producer: DataMatrixProducer, are_adopted_arrays_copied: bool
-    ) -> DataMatrixProducer:
-        """Return the producer of a 16-bit copy of the distances that the user supplied.
-
-        Raises:
-            ValueError: If the solve would read the user's own matrix without copying it, so that a 16-bit copy
-                would add memory.
-            TypeError: If the producer holds no distances that the user supplied.
-        """
-        if user_data_matrix_producer.bytes_to_allocate(are_adopted_arrays_copied) == 0:
-            raise ValueError(
-                "16-bit storage would not save memory here, because a single solve reads your distance matrix without "
-                "copying it; choose FULL_MATRIX or AUTO."
-            )
-        if isinstance(user_data_matrix_producer, AdoptingDataMatrixProducer):
-            convert = partial(convert_full_float32_to_full_uint16, user_data_matrix_producer.array)
-        elif isinstance(user_data_matrix_producer, ExpandingDataMatrixProducer):
-            convert = partial(
-                convert_condensed_float32_to_full_uint16,
-                user_data_matrix_producer.condensed,
-                n=user_data_matrix_producer.n,
-            )
-        else:
-            raise TypeError(
-                "16-bit storage can only convert distances that the user supplied; got a matrix from "
-                f"{user_data_matrix_producer!r}."
-            )
-        return Computing16BitDataMatrixProducer(user_data_matrix_producer.shape, lambda buffer: convert(out=buffer))
-
-    @staticmethod
     def _check_fits_physical_memory(
         bytes_by_storage_type: Mapping[DistanceStorageType, int],
         total_memory_bytes: int | None,
@@ -188,8 +159,8 @@ class DistanceStoragePlan:
         The warning appears when the solve allocates full matrices, and its data matrices together take at
         least `WARNING_MEMORY_FRACTION` of the RAM.
 
-        Both messages name the storage types that need less memory: 16-bit full matrices in place of 32-bit
-        ones, where that is enough to fit, and lazy storage for a problem with vectors.
+        Both messages name the storage types that need less memory: 16-bit full matrices, when the data
+        matrices would fit in the RAM with them, and lazy storage, for a problem with vectors.
 
         Args:
             bytes_by_storage_type: the bytes that the solve will allocate for the data matrices of each storage type.
@@ -283,7 +254,7 @@ class DistanceStoragePlan:
                 then counts those copies.
 
         Raises:
-            ValueError: In 3 cases:
+            ValueError: If any of these holds:
 
                 - the storage type is LAZY, and no objective reads a vector distance spec (a distance-input
                   problem);
@@ -340,27 +311,30 @@ class DistanceStoragePlan:
                     # the metric reads the user's vectors as they are, so they already are its preprocessed vectors
                     resolved_spec_by_declared_spec[spec] = replace(spec, is_matrix_preprocessed=True)
             elif spec_storage_type == DistanceStorageType.FULL_MATRIX_16BIT:
+                user_distances_producer = producers[spec.matrix_id]
+                if user_distances_producer.bytes_to_allocate(are_adopted_arrays_copied) == 0:
+                    raise ValueError(
+                        "16-bit storage would not save memory here, because a single solve reads your distance matrix "
+                        "without copying it; choose FULL_MATRIX or AUTO."
+                    )
                 matrix_id = next(derived_matrix_ids)
-                producers[matrix_id] = cls._build_producer_of_16bit_user_distances(
-                    producers[spec.matrix_id], are_adopted_arrays_copied
-                )
+                producers[matrix_id] = user_distances_producer.build_16bit_producer()
                 resolved_spec_by_declared_spec[spec] = replace(spec, matrix_id=matrix_id)
             else:
                 resolved_spec_by_declared_spec[spec] = spec
         resolved_specs = resolved_spec_by_declared_spec.values()
 
         # --- keep the referenced data matrices --
-        referenced_matrix_ids = {spec.matrix_id for spec in resolved_specs}
-        data_matrix_producers = {
-            matrix_id: producer for matrix_id, producer in producers.items() if matrix_id in referenced_matrix_ids
-        }
-
-        # --- check that they fit in memory ------
-        # several lazy specs can read the same vectors, whose bytes count once
+        # several lazy specs can read the same vectors, which are then 1 data matrix
         storage_type_by_matrix_id = {
             spec.matrix_id: spec_storage_type
             for spec, spec_storage_type in zip(resolved_specs, storage_types, strict=True)
         }
+        data_matrix_producers = {
+            matrix_id: producer for matrix_id, producer in producers.items() if matrix_id in storage_type_by_matrix_id
+        }
+
+        # --- check that they fit in memory ------
         bytes_by_storage_type: dict[DistanceStorageType, int] = defaultdict(int)
         for matrix_id, producer in data_matrix_producers.items():
             n_bytes = producer.bytes_to_allocate(are_adopted_arrays_copied)

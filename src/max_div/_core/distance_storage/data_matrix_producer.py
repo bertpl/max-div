@@ -11,11 +11,17 @@ of them is computed.
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from functools import partial
 
 import numpy as np
 from numpy.typing import NDArray
 
-from max_div._core.metrics._distance import DataMatrix, expand_condensed
+from max_div._core.metrics._distance import (
+    DataMatrix,
+    convert_condensed_float32_to_full_uint16,
+    convert_full_float32_to_full_uint16,
+    expand_condensed,
+)
 
 from .allocation import DataMatrixAllocator
 from .memory_budget import data_matrix_bytes
@@ -44,6 +50,16 @@ class DataMatrixProducer(ABC):
             is_adopted_array_copied: whether the allocator copies an array that it adopts, as the
                 shared-memory allocator does.
         """
+
+    def build_16bit_producer(self) -> "Computing16BitDataMatrixProducer":
+        """Return the producer of a 16-bit copy of the user's distances.
+
+        Raises:
+            TypeError: If this producer holds no distances that the user supplied.
+        """
+        raise TypeError(
+            f"16-bit storage can only convert distances that the user supplied; got a matrix from {self!r}."
+        )
 
     @staticmethod
     def produce_all(
@@ -78,17 +94,21 @@ class AdoptingDataMatrixProducer(DataMatrixProducer):
         else:
             return 0
 
+    def build_16bit_producer(self) -> "Computing16BitDataMatrixProducer":
+        """Return the producer of a 16-bit copy of the array, which must be a full distance matrix, not vectors."""
+        return Computing16BitDataMatrixProducer(self.shape, partial(convert_full_float32_to_full_uint16, self.array))
+
 
 @dataclass(frozen=True, eq=False)
 class ExpandingDataMatrixProducer(DataMatrixProducer):
     """An expanding data matrix producer expands condensed distances into a full matrix in the allocator's buffer.
 
-    It keeps the condensed distances in a field, so that they can also be converted directly to a matrix with 16
-    bits per distance.
+    It keeps the condensed distances in a field, so that they can also be converted to a matrix with 16 bits per
+    distance without first being expanded into a 32-bit matrix.
     """
 
     condensed: NDArray[np.float32]
-    n: int
+    n: int = field(kw_only=True)
 
     @property
     def shape(self) -> tuple[int, ...]:
@@ -103,6 +123,13 @@ class ExpandingDataMatrixProducer(DataMatrixProducer):
     def bytes_to_allocate(self, is_adopted_array_copied: bool) -> int:
         """Return the size of the full matrix, which every allocator allocates."""
         return data_matrix_bytes(self.shape, np.float32)
+
+    def build_16bit_producer(self) -> "Computing16BitDataMatrixProducer":
+        """Return the producer that converts the condensed distances to a full matrix with 16 bits per distance."""
+        return Computing16BitDataMatrixProducer(
+            self.shape,
+            lambda buffer: convert_condensed_float32_to_full_uint16(self.condensed, n=self.n, out=buffer),
+        )
 
 
 @dataclass(frozen=True, eq=False, slots=True)

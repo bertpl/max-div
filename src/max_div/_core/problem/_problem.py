@@ -398,4 +398,4 @@ class DistanceMaxDivProblem(MaxDivProblem):
         if self.has_full_matrix:
             return AdoptingDataMatrixProducer(self.distances)
         else:
-            return ExpandingDataMatrixProducer(self.distances, self.n)
+            return ExpandingDataMatrixProducer(self.distances, n=self.n)

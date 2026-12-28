@@ -188,23 +188,18 @@ def _problem(problem_name: str, *, is_condensed: bool = False) -> MaxDivProblem:
     )
 
 
-def _solve(problem_name: str, preset: SolverPreset, seed: int) -> MaxDivSolution:
-    """Solve the single-solver case of the given problem, preset and seed."""
-    solver = (
-        MaxDivSolverBuilder(_problem(problem_name))
-        .with_preset(iterations(N_ITERATIONS), preset)
-        .with_seed(seed)
-        .build()
-    )
-    return solver.solve(verbosity=Verbosity.SILENT)
+def _solve(
+    problem_name: str, preset: SolverPreset, seed: int, *, storage_type: DistanceStorageType = DistanceStorageType.AUTO
+) -> MaxDivSolution:
+    """Solve the single-solver case of the given problem, preset, seed and storage type.
 
-
-def _solve_16bit() -> MaxDivSolution:
-    """Solve `CASE_16BIT` from condensed distances, because a single solve of a square matrix has no 16-bit storage."""
-    problem_name, preset, seed = CASE_16BIT
+    With 16-bit storage, the problem gets condensed distances, because a single solve of a square matrix has no
+    16-bit storage.
+    """
+    is_condensed = storage_type == DistanceStorageType.FULL_MATRIX_16BIT
     solver = (
-        MaxDivSolverBuilder(_problem(problem_name, is_condensed=True))
-        .with_distance_storage(DistanceStorageType.FULL_MATRIX_16BIT)
+        MaxDivSolverBuilder(_problem(problem_name, is_condensed=is_condensed))
+        .with_distance_storage(storage_type)
         .with_preset(iterations(N_ITERATIONS), preset)
         .with_seed(seed)
         .build()
@@ -328,7 +323,7 @@ def test_golden_master_16bit(expected_data: dict[str, Any]):
     expected = expected_data["cases"][f"16bit|{_case_key(*CASE_16BIT)}"]
 
     # --- act --------------------------
-    solution = _solve_16bit()
+    solution = _solve(*CASE_16BIT, storage_type=DistanceStorageType.FULL_MATRIX_16BIT)
 
     # --- assert -----------------------
     assert _convert_solution_to_record(solution) == expected  # exact equality, incl. float bits
@@ -350,7 +345,9 @@ def regenerate_for_current_jit_setting() -> None:
         records[_parallel_case_key(grouping_name)] = _convert_parallel_solution_to_record(
             _solve_parallel(grouping_name)
         )
-    records[f"16bit|{_case_key(*CASE_16BIT)}"] = _convert_solution_to_record(_solve_16bit())
+    records[f"16bit|{_case_key(*CASE_16BIT)}"] = _convert_solution_to_record(
+        _solve(*CASE_16BIT, storage_type=DistanceStorageType.FULL_MATRIX_16BIT)
+    )
     data_file = _data_file(_is_numba_jit_enabled())
     data = {"fingerprint": _runtime_fingerprint(), "cases": records}
     data_file.write_text(json.dumps(data, indent=1) + "\n")
