@@ -3,8 +3,6 @@
 One of the interchangeable modules in this package — see this package's `__init__` for the pattern and why the
 layout is chosen once per tracker rather than tested inside these loops.  Each module defines
 the same calculations over the same signatures, differing only in how a distance is read.
-
-numba compiles each function twice, for a matrix with 32 and with 16 bits per distance.
 """
 
 from __future__ import annotations

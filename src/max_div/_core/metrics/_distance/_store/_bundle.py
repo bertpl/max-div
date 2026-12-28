@@ -60,7 +60,7 @@ class DistanceStore(NamedTuple):
     n: np.int32
     # (n, n) full distance matrix (exactly symmetric), KIND_FULL_MATRIX; read its elements through `to_float32_distance`
     matrix: NDArray[np.float32] | NDArray[np.uint16]
-    matrix_scale: np.float32  # `DataMatrix.scale` of `matrix`
+    matrix_scale: np.float32  # `DataMatrix.scale` of `matrix`, KIND_FULL_MATRIX only
     preprocessed_vectors: NDArray[np.float32]  # (n, d) the vectors as preprocessed for the metric, KIND_LAZY
     metric_kind: np.int32  # pairwise distance function selector, KIND_LAZY only
     metric_float_param: np.float64  # `DistanceMetric.float_param`, KIND_LAZY only
@@ -103,12 +103,9 @@ class DistanceStore(NamedTuple):
         """Return a DistanceStore reading from a full (n, n) distance matrix, with 32 or 16 bits per distance.
 
         The array must be C-contiguous, and exactly symmetric with a zero diagonal — compiled functions
-        read whichever of (i, j)/(j, i) suits their access pattern, so the two halves must be bit-equal.
+        read whichever of (i, j)/(j, i) suits their access pattern, so the 2 halves must be bit-equal.
         Construction paths that cannot guarantee this by construction must repair or validate before
         wrapping.
-
-        Args:
-            data_matrix: the full pairwise-distance matrix.
         """
         return cls(
             kind=KIND_FULL_MATRIX,
@@ -147,7 +144,7 @@ class DistanceStore(NamedTuple):
         return cls.full_matrix(DataMatrix(expand_condensed(condensed, n), scale=np.float32(1.0)))
 
 
-# The numba types of a DistanceStore: one for a store over a 16-bit full matrix, and one for every other store.  They
+# A DistanceStore has 1 of 2 numba types: one for a store over a 16-bit full matrix, and one for every other store.  They
 # differ only in the element type of `matrix`.  Signature strings cannot spell a namedtuple type, so functions taking a
 # store use signature *objects* built from these constants.
 #

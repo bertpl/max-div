@@ -193,16 +193,12 @@ def test_update_separation_remove():
 # backend is driven through the same operations and checked against a brute-force recompute,
 # which catches a divergent copy and also catches every copy drifting together.
 def _stores_for(vectors: np.ndarray, metric: DistanceMetric) -> dict[str, DistanceStore]:
-    """One store per layout and element type over the same distances; the 16-bit one rounds them to 0.025%."""
+    """Return one store per layout and element type over the same distances; the 16-bit one rounds them to 0.025%."""
     return {
         "full_matrix": DistanceStore.full_matrix_from_vectors(vectors, metric),
         "full_matrix_16bit": DistanceStore.full_matrix(compute_full_matrix_16bit(vectors, metric)),
         "lazy": DistanceStore.lazy(vectors, metric),
     }
-
-
-# how far a tracker over each store may be from distances in float32
-_RELATIVE_TOLERANCE = {"full_matrix": 1e-5, "full_matrix_16bit": 2.6e-4, "lazy": 1e-5}
 
 
 def _brute_force_separation(vectors: np.ndarray, metric: DistanceMetric, selection: list[int]) -> np.ndarray:
@@ -288,7 +284,12 @@ def test_backend_matches_brute_force_over_random_operations(backend: str):
 
         expected = _brute_force_separation(vectors, DistanceMetric.l2_euclidean(), selection)
         actual = tracker.contribution_wrt_selection(*selection_args(selection, 25))
-        np.testing.assert_allclose(actual, expected, rtol=_RELATIVE_TOLERANCE[backend], err_msg=f"{backend} diverged")
+        np.testing.assert_allclose(
+            actual,
+            expected,
+            rtol=2.6e-4 if backend == "full_matrix_16bit" else 1e-5,  # a 16-bit matrix rounds to 0.025%
+            err_msg=f"{backend} diverged",
+        )
 
     assert rescans_triggered > 0, "the rescan branch was never exercised, so this proves little"
 

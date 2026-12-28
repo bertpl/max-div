@@ -6,7 +6,7 @@ distance matrix represents a distance.
 
 from ._data_matrix import DataMatrix
 from ._uint16_distance import (
-    compute_matrix_scale,
+    compute_matrix_scale_16bit,
     decode_distance_from_uint16,
     encode_distance_as_uint16,
     to_float32_distance,
@@ -14,7 +14,7 @@ from ._uint16_distance import (
 
 __all__ = [
     "DataMatrix",
-    "compute_matrix_scale",
+    "compute_matrix_scale_16bit",
     "decode_distance_from_uint16",
     "encode_distance_as_uint16",
     "to_float32_distance",

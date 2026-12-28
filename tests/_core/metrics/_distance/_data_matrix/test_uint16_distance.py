@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from max_div._core.metrics._distance._data_matrix import (
-    compute_matrix_scale,
+    compute_matrix_scale_16bit,
     decode_distance_from_uint16,
     encode_distance_as_uint16,
     to_float32_distance,
@@ -26,7 +26,7 @@ def _reference_number(bits: int) -> float:
 
 
 # ==================================================================================================
-#  compute_matrix_scale
+#  compute_matrix_scale_16bit
 # ==================================================================================================
 @pytest.mark.parametrize(
     "largest_distance, expected_exponent",
@@ -47,7 +47,7 @@ def test_the_scale_is_the_smallest_power_of_2_that_fits_the_largest_distance(
 ):
     """The scale brings the largest distance to 131,040 or below, and is never below 2^-110."""
     # --- act --------------------------
-    scale = compute_matrix_scale(np.float32(largest_distance))
+    scale = compute_matrix_scale_16bit(np.float32(largest_distance))
 
     # --- assert -----------------------
     assert isinstance(scale, np.float32)
@@ -98,9 +98,11 @@ def test_only_a_distance_of_0_is_encoded_as_0(distance: float, expected_element:
 
 
 def _as_compiled_by_a_fastmath_caller(conversion: Callable[..., np.generic]) -> Callable[..., None]:
-    """Return a loop over a conversion that numba compiles only when it compiles the loop, which allows reordering.
+    """Return a compiled loop that calls a conversion, where the loop's fastmath flags allow reordering.
 
-    numba passes the flags of the loop on to a function that it compiles for it, unless that function sets its own.
+    numba passes the flags of the loop on to a function that numba compiles for the loop, unless that function sets its
+    own.
+
     The test suite compiles every function of the package on its own before the tests run, so the package's own
     compiled conversion cannot show this: the loop calls a copy with the same options that is not compiled yet.
     """

@@ -1,15 +1,18 @@
 """The 16-bit build layer computes a 16-bit distance matrix, from vectors or from distances that exist already.
 
-Each entry point works in 2 passes, because the scale of a 16-bit matrix follows from its largest distance:
+A 16-bit matrix holds each distance divided by the scale of the matrix, as the bits of a floating-point number in the
+format that `_data_matrix` defines.  The scale follows from the largest distance, so each entry point works in 2 passes:
 
 1. find the largest distance;
-2. write each distance, divided by the scale, to both halves of the matrix as a uint16.
+2. divide each distance by the scale, and write the result to both halves of the matrix.
 
-From vectors, both passes compute every distance, so no distance is kept in float32 between them.  The 3 entry points
-encode equal distances to equal elements, so they build the same matrix for the same distances.
+When the matrix is built from vectors, both passes compute every distance, so no distance is kept in float32 between
+them.  Every entry point encodes equal distances to equal elements, so all of them build the same matrix for the same
+distances.
 
-Every pass runs in parallel, or sequentially when `MAXDIV_PARALLEL_BUILD` is ``"0"``, with the same result.  The loops
-over the pairs of vectors cut the columns into blocks, for the reason that `_build` gives.
+Computing distances from vectors and encoding a full float32 matrix run in parallel, or sequentially when
+`MAXDIV_PARALLEL_BUILD` is ``"0"``, with the same result.  The other steps always run sequentially.  The loops over the
+pairs of vectors cut the columns into blocks, for the reason that `_build` gives.
 """
 
 import numba
@@ -19,7 +22,7 @@ from numpy.typing import NDArray
 from max_div._core.jit import lazy_njit
 
 from ._build import BUILD_BLOCK_WIDTH, READONLY_F32_1D, READONLY_F32_2D, parallel_build_enabled
-from ._data_matrix import DataMatrix, compute_matrix_scale, encode_distance_as_uint16
+from ._data_matrix import DataMatrix, compute_matrix_scale_16bit, encode_distance_as_uint16
 from ._metric import DistanceMetric, _pairwise_distance
 
 WRITABLE_U16_2D = numba.uint16[:, ::1]
@@ -34,7 +37,7 @@ def compute_full_matrix_16bit(
     """Compute the full (n, n) pair-wise distance matrix in 16 bits per distance, exactly symmetric by construction.
 
     Args:
-        vectors: (n x d ndarray) the user's vectors, in the form `validate_vector_array_layout` accepts.
+        vectors: (n x d ndarray) the user's vectors, in the form that `validate_vector_array_layout` accepts.
         metric: (DistanceMetric) the distance metric to use.
         out: ((n, n) ndarray) buffer to fill, allocated here when not given.
 
@@ -49,8 +52,9 @@ def compute_full_matrix_16bit(
             "least 1 pair of items. Check your vectors for extremely large values, and your distance function if you "
             "supplied one."
         )
-    scale = compute_matrix_scale(largest_distance)
-    out = _allocate_if_needed(out, preprocessed.shape[0])
+    scale = compute_matrix_scale_16bit(largest_distance)
+    n = preprocessed.shape[0]
+    out = np.empty((n, n), dtype=np.uint16) if out is None else out
     _fill_matrix_16bit(
         preprocessed,
         *metric.pairwise_distance_args(preprocessed),
@@ -59,7 +63,6 @@ def compute_full_matrix_16bit(
         scale,
         out,
     )
-    np.fill_diagonal(out, 0)
     return DataMatrix(out, scale=scale)
 
 
@@ -72,8 +75,8 @@ def convert_full_float32_to_full_uint16(
         distances: ((n, n) ndarray) distances that are finite, non-negative and exactly symmetric, with a zero diagonal.
         out: ((n, n) ndarray) buffer to fill, allocated here when not given.
     """
-    scale = compute_matrix_scale(distances.max())
-    out = _allocate_if_needed(out, distances.shape[0])
+    scale = compute_matrix_scale_16bit(distances.max())
+    out = np.empty(distances.shape, dtype=np.uint16) if out is None else out
     _encode_full_matrix(distances, parallel_build_enabled(), scale, out)
     return DataMatrix(out, scale=scale)
 
@@ -85,13 +88,12 @@ def convert_condensed_float32_to_full_uint16(
 
     Args:
         condensed: ((n*(n-1))//2 ndarray) finite, non-negative condensed distances (scipy layout).
-        n: (int) number of items.
+        n: (int) number of items, at least 2.
         out: ((n, n) ndarray) buffer to fill, allocated here when not given.
     """
-    scale = compute_matrix_scale(condensed.max())
-    out = _allocate_if_needed(out, n)
-    _encode_condensed(condensed, np.int64(n), scale, out)
-    np.fill_diagonal(out, 0)
+    scale = compute_matrix_scale_16bit(condensed.max())
+    out = np.empty((n, n), dtype=np.uint16) if out is None else out
+    _encode_condensed_into_full_matrix(condensed, np.int64(n), scale, out)
     return DataMatrix(out, scale=scale)
 
 
@@ -103,33 +105,29 @@ def compute_largest_distance(preprocessed_vectors: NDArray[np.float32], metric: 
         metric: (DistanceMetric) the distance metric to use.
     """
     n = preprocessed_vectors.shape[0]
-    largest_by_item = np.zeros(n, dtype=np.float32)
-    invalid_by_item = np.zeros(n, dtype=np.float32)
-    _find_largest_distances(
+    largest_distance_by_item = np.zeros(n, dtype=np.float32)
+    invalid_distance_by_item = np.zeros(n, dtype=np.float32)
+    _find_largest_and_invalid_distances(
         preprocessed_vectors,
         *metric.pairwise_distance_args(preprocessed_vectors),
         np.int64(BUILD_BLOCK_WIDTH),
         parallel_build_enabled(),
-        largest_by_item,
-        invalid_by_item,
+        largest_distance_by_item,
+        invalid_distance_by_item,
     )
-    invalid_distances = invalid_by_item[invalid_by_item != 0]  # NaN differs from 0 too
+    invalid_distances = invalid_distance_by_item[invalid_distance_by_item != 0]  # NaN differs from 0 too
     if invalid_distances.size > 0:
         return invalid_distances[0]
     else:
-        return largest_by_item.max()
-
-
-def _allocate_if_needed(out: NDArray[np.uint16] | None, n: int) -> NDArray[np.uint16]:
-    """Return `out`, or a fresh uninitialized (n, n) uint16 buffer when none was given."""
-    return np.empty((n, n), dtype=np.uint16) if out is None else out
+        return largest_distance_by_item.max()
 
 
 # ==================================================================================================
 #  Pass 1: the largest distance
 # ==================================================================================================
-# In both passes, `parallel` picks between a loop over parallel threads and a sequential one.  The function is compiled
-# with `parallel=True`, but numba starts its threads only when the parallel loop runs.
+# In the functions of both passes that take `is_parallel`, that argument picks between a loop over parallel threads and
+# a sequential one.  These functions are compiled with `parallel=True`, but numba starts its threads only when the
+# parallel loop runs.
 @lazy_njit(
     numba.void(
         READONLY_F32_2D,
@@ -144,45 +142,46 @@ def _allocate_if_needed(out: NDArray[np.uint16] | None, n: int) -> NDArray[np.ui
     cache=True,
     fastmath={"reassoc", "contract"},
 )
-def _find_largest_distances(
+def _find_largest_and_invalid_distances(
     vectors: NDArray[np.float32],
     metric_kind: np.int32,
     metric_float_param: np.float64,
     block_width: np.int64,
-    parallel: bool,
-    largest_by_item: NDArray[np.float32],
-    invalid_by_item: NDArray[np.float32],
+    is_parallel: bool,
+    largest_distance_by_item: NDArray[np.float32],
+    invalid_distance_by_item: NDArray[np.float32],
 ) -> None:
-    """Find, for each item i, the largest distance to an item j > i, and a distance that is infinite, NaN or negative.
+    """Find, for each item i, the largest valid distance to an item j > i, and an invalid distance if there is any.
 
-    Both output arrays hold zeros on entry, and `invalid_by_item` keeps its 0 for an item without an invalid distance.
+    A distance is invalid when it is infinite, NaN or negative.  Both output arrays hold zeros on entry, and
+    `invalid_distance_by_item` keeps its 0 for an item without an invalid distance.
     """
     n = vectors.shape[0]
     for j_block in range(0, n, block_width):
         j_end = min(j_block + block_width, n)
-        if parallel:
+        if is_parallel:
             for i in numba.prange(j_end):
-                _find_largest_distance_in_row(
+                _update_largest_and_invalid_distance(
                     vectors,
                     metric_kind,
                     metric_float_param,
                     np.int64(i),  # numba.prange yields i as a uint64
                     max(j_block, np.int64(i) + 1),
                     j_end,
-                    largest_by_item,
-                    invalid_by_item,
+                    largest_distance_by_item,
+                    invalid_distance_by_item,
                 )
         else:
             for i in range(j_end):
-                _find_largest_distance_in_row(
+                _update_largest_and_invalid_distance(
                     vectors,
                     metric_kind,
                     metric_float_param,
                     i,
                     max(j_block, i + 1),
                     j_end,
-                    largest_by_item,
-                    invalid_by_item,
+                    largest_distance_by_item,
+                    invalid_distance_by_item,
                 )
 
 
@@ -202,25 +201,25 @@ def _find_largest_distances(
     cache=True,
     fastmath={"reassoc", "contract"},
 )
-def _find_largest_distance_in_row(
+def _update_largest_and_invalid_distance(
     vectors: NDArray[np.float32],
     metric_kind: np.int32,
     metric_float_param: np.float64,
     i: int | np.integer,
     j_start: int | np.integer,
     j_end: int | np.integer,
-    largest_by_item: NDArray[np.float32],
-    invalid_by_item: NDArray[np.float32],
+    largest_distance_by_item: NDArray[np.float32],
+    invalid_distance_by_item: NDArray[np.float32],
 ) -> None:
-    """Update the 2 entries of item i with its distances to the items from `j_start` up to `j_end`."""
-    largest = largest_by_item[i]
+    """Update both outputs of item i with its distances to the items from `j_start` up to `j_end`."""
+    largest = largest_distance_by_item[i]
     for j in range(j_start, j_end):
         distance = _pairwise_distance(vectors, metric_kind, metric_float_param, np.int32(i), np.int32(j))
-        if distance >= 0 and distance < np.inf:  # noqa: PLR1716, SIM300 -- false for NaN, too
+        if distance >= 0 and distance < np.inf:
             largest = max(largest, distance)
         else:
-            invalid_by_item[i] = distance
-    largest_by_item[i] = largest
+            invalid_distance_by_item[i] = distance
+    largest_distance_by_item[i] = largest
 
 
 # ==================================================================================================
@@ -245,15 +244,17 @@ def _fill_matrix_16bit(
     metric_kind: np.int32,
     metric_float_param: np.float64,
     block_width: np.int64,
-    parallel: bool,
+    is_parallel: bool,
     matrix_scale: np.float32,
     out: NDArray[np.uint16],
 ) -> None:
-    """Fill a 16-bit distance matrix from vectors, except its diagonal; each distance is written to both halves."""
+    """Fill a full 16-bit distance matrix from vectors; each distance is written to both halves."""
     n = vectors.shape[0]
+    for i in range(n):
+        out[i, i] = np.uint16(0)
     for j_block in range(0, n, block_width):
         j_end = min(j_block + block_width, n)
-        if parallel:
+        if is_parallel:
             for i in numba.prange(j_end):
                 _fill_row_16bit(
                     vectors,
@@ -308,11 +309,11 @@ def _fill_row_16bit(
 
 @lazy_njit(numba.void(READONLY_F32_2D, numba.boolean, numba.float32, WRITABLE_U16_2D), parallel=True, cache=True)
 def _encode_full_matrix(
-    distances: NDArray[np.float32], parallel: bool, matrix_scale: np.float32, out: NDArray[np.uint16]
+    distances: NDArray[np.float32], is_parallel: bool, matrix_scale: np.float32, out: NDArray[np.uint16]
 ) -> None:
     """Encode every element of a full distance matrix."""
     n = distances.shape[0]
-    if parallel:
+    if is_parallel:
         for i in numba.prange(n):
             for j in range(n):
                 out[i, j] = encode_distance_as_uint16(distances[i, j], matrix_scale)
@@ -323,12 +324,13 @@ def _encode_full_matrix(
 
 
 @lazy_njit(numba.void(READONLY_F32_1D, numba.int64, numba.float32, WRITABLE_U16_2D), cache=True)
-def _encode_condensed(
+def _encode_condensed_into_full_matrix(
     condensed: NDArray[np.float32], n: np.int64, matrix_scale: np.float32, out: NDArray[np.uint16]
 ) -> None:
-    """Encode every distance of a condensed vector into both halves of a full matrix, except its diagonal."""
+    """Encode every distance of a condensed vector into both halves of a full matrix, and zero its diagonal."""
     k = np.int64(0)
     for i in range(n):
+        out[i, i] = np.uint16(0)
         for j in range(i + 1, n):
             element = encode_distance_as_uint16(condensed[k], matrix_scale)
             k += 1

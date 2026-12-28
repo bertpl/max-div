@@ -5,7 +5,8 @@ Each layer depends only on the ones before it:
 - `_metric` defines the distances themselves.
 - `_data_matrix` defines `DataMatrix`: an array of distances or vectors, together with its scale, the factor that
   converts the array's values to the actual ones.
-- `_build` turns vectors into a distance matrix, and `_build_16bit` into one with 16 bits per distance.
+- `_build` turns vectors into a distance matrix.
+- `_build_16bit` builds a distance matrix with 16 bits per distance, from vectors or from existing distances.
 - `_store` holds that data and reads it back.
 - `_spec` identifies the data matrix of a set of distances (a full distance matrix or a set of vectors), and
   builds the distance store over that matrix.
