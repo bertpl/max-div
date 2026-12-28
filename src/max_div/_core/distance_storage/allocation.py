@@ -49,6 +49,8 @@ class DataMatrixAllocator(ABC):
         Args:
             matrix_id: the id under which a shared-memory allocator records the name of the segment that it
                 creates for the data matrix; an in-process allocator ignores it.
+            shape: the shape of the buffer.
+            dtype: the element type of the buffer.
         """
 
     @abstractmethod
