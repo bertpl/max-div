@@ -1,7 +1,11 @@
+import re
+import warnings
+
 import numpy as np
 import pytest
 from scipy.spatial.distance import squareform
 
+from max_div._core._warnings import DistanceStorageWarning
 from max_div._core.constraints import Constraint
 from max_div._core.distance_storage import (
     USER_MATRIX_ID,
@@ -39,6 +43,10 @@ GIB = 2**30
 L2 = DistanceMetric.l2_euclidean()
 L1 = DistanceMetric.l1_manhattan()
 COSINE = DistanceMetric.cosine()
+# This list holds every storage type that a distance store can have.
+CONCRETE_STORAGE_TYPES = [
+    storage_type for storage_type in DistanceStorageType if storage_type != DistanceStorageType.AUTO
+]
 
 
 def _vectors(n: int = 10, d: int = 3) -> np.ndarray:
@@ -160,7 +168,7 @@ def test_equal_declared_specs_get_one_store():
 # ==================================================================================================
 #  Policy
 # ==================================================================================================
-@pytest.mark.parametrize("storage_type", [DistanceStorageType.FULL_MATRIX, DistanceStorageType.LAZY])
+@pytest.mark.parametrize("storage_type", CONCRETE_STORAGE_TYPES)
 def test_explicit_choice_passes_through(storage_type: DistanceStorageType):
     """A pinned storage type is the resolved one, whatever the memory."""
     # --- act / assert -----------------
@@ -258,8 +266,14 @@ def test_lazy_on_distance_problem_raises():
             ],
             [0, 1],
         ),
+        (
+            [L2, L1],
+            DistanceStorageType.FULL_MATRIX_16BIT,
+            [FullMatrixDistanceSpec(matrix_id=1, label="L2"), FullMatrixDistanceSpec(matrix_id=2, label="L1")],
+            [1, 2],
+        ),
     ],
-    ids=["full-matrix", "lazy"],
+    ids=["full-matrix", "lazy", "full-matrix-16-bit"],
 )
 def test_resolution_numbers_the_derived_matrices_in_store_order_and_keeps_the_referenced_ones(
     metrics: list[DistanceMetric],
@@ -289,27 +303,174 @@ def test_a_vector_spec_over_computed_data_raises():
         )
 
 
+@pytest.mark.parametrize(
+    "form, are_adopted_arrays_copied",
+    [("square", True), ("condensed", False), ("condensed", True)],
+)
+def test_supplied_distances_are_converted_to_16_bit_where_the_solve_builds_a_matrix(
+    form: str, are_adopted_arrays_copied: bool
+):
+    """The user's matrix is replaced by a 16-bit one, and only the 16-bit one is produced."""
+    # --- arrange ----------------------
+    problem = _distance_problem(form)
+
+    # --- act --------------------------
+    plan = _decide_over_problem(
+        problem, DistanceStorageType.FULL_MATRIX_16BIT, are_adopted_arrays_copied=are_adopted_arrays_copied
+    )
+
+    # --- assert -----------------------
+    assert _resolved_specs(plan) == [FullMatrixDistanceSpec(matrix_id=1, label="user distances")]
+    assert list(plan.data_matrix_producers) == [1]
+    assert plan.data_matrix_producers[1].bytes_to_allocate(are_adopted_arrays_copied) == 2 * problem.n**2
+    assert str(plan.distance_storage) == "full_matrix_16bit (user distances)"
+    (store,) = _stores(plan)
+    assert store.matrix.dtype == np.uint16
+    expected = compute_full_matrix(_vectors(), L2).ravel()
+    np.testing.assert_allclose(all_pair_distances(store), expected, rtol=2.0**-12)
+
+
+def test_16_bit_storage_is_refused_where_the_solve_reads_the_users_own_matrix():
+    """16-bit storage raises an error for a single solve of a square matrix, which is read without a copy."""
+    # --- act --------------------------
+    with pytest.raises(ValueError) as exc_info:
+        _decide_over_problem(_distance_problem("square"), DistanceStorageType.FULL_MATRIX_16BIT)
+
+    # --- assert -----------------------
+    assert str(exc_info.value) == (
+        "16-bit storage would not save memory here, because a single solve reads your distance matrix without copying "
+        "it; choose FULL_MATRIX or AUTO."
+    )
+
+
+def test_a_16_bit_matrix_from_distances_that_the_user_did_not_supply_raises():
+    """Only a producer that holds the user's distances can be converted to 16 bits."""
+    # --- arrange ----------------------
+    objective = DiversityObjectiveSimple(
+        DiversityMetric.min_separation(), FullMatrixDistanceSpec(matrix_id=USER_MATRIX_ID, label="user distances")
+    )
+    producer = ComputingDataMatrixProducer((10, 10), lambda buffer: buffer.fill(0.0))
+
+    # --- act / assert -----------------
+    with pytest.raises(TypeError, match="distances that the user supplied"):
+        DistanceStoragePlan.decide(
+            [objective], producer, DistanceStorageType.FULL_MATRIX_16BIT, 64 * GIB, are_adopted_arrays_copied=False
+        )
+
+
 # ==================================================================================================
 #  Memory check
 # ==================================================================================================
-@pytest.mark.parametrize("is_lazy_available", [True, False], ids=["vectors", "distances"])
-def test_check_fits_physical_memory_rejects_a_matrix_larger_than_ram_and_names_the_remedy(is_lazy_available: bool):
-    """A matrix larger than all physical RAM is refused early; the lazy remedy is named only when it exists."""
-    # --- act / assert -----------------
-    with pytest.raises(ValueError, match="physical memory") as excinfo:
-        DistanceStoragePlan._check_fits_physical_memory(
-            data_matrix_bytes((2_000_000, 2_000_000), np.float32), 64 * GIB, is_lazy_available
-        )
-    assert ("LAZY" in str(excinfo.value)) is is_lazy_available
+FULL_MATRIX, FULL_MATRIX_16BIT, LAZY = (
+    DistanceStorageType.FULL_MATRIX,
+    DistanceStorageType.FULL_MATRIX_16BIT,
+    DistanceStorageType.LAZY,
+)
 
 
-@pytest.mark.parametrize("total_memory_bytes", [64 * GIB, None], ids=["fits", "unknown-ram"])
-def test_check_fits_physical_memory_accepts_a_matrix_that_fits_or_unknown_ram(total_memory_bytes: int | None):
-    """A matrix that fits passes silently, and so does any matrix when the total RAM is unknown."""
-    # --- act / assert -----------------
-    DistanceStoragePlan._check_fits_physical_memory(
-        data_matrix_bytes((10, 10), np.float32), total_memory_bytes, is_lazy_available=True
+@pytest.mark.parametrize(
+    "gib_by_storage_type, is_lazy_available, expected_options",
+    [
+        (
+            {FULL_MATRIX: 93.1},
+            True,
+            "a smaller problem, DistanceStorageType.FULL_MATRIX_16BIT (half the memory, 0.025% precision) or "
+            "DistanceStorageType.LAZY (no O(n²) memory)",
+        ),
+        (
+            {FULL_MATRIX: 93.1},
+            False,
+            "a smaller problem or DistanceStorageType.FULL_MATRIX_16BIT (half the memory, 0.025% precision)",
+        ),
+        # half of the memory is still too much
+        ({FULL_MATRIX: 200.0}, True, "a smaller problem or DistanceStorageType.LAZY (no O(n²) memory)"),
+        ({FULL_MATRIX_16BIT: 93.1}, True, "a smaller problem or DistanceStorageType.LAZY (no O(n²) memory)"),
+        ({FULL_MATRIX_16BIT: 93.1}, False, "a smaller problem"),
+    ],
+)
+def test_too_little_memory_raises_and_names_the_storage_types_that_would_fit(
+    gib_by_storage_type: dict[DistanceStorageType, float], is_lazy_available: bool, expected_options: str
+):
+    """The error names 16-bit storage only where it would fit, and lazy storage only for a problem with vectors."""
+    # --- arrange ----------------------
+    bytes_by_storage_type = {storage_type: int(gib * GIB) for storage_type, gib in gib_by_storage_type.items()}
+    gib_needed = sum(gib_by_storage_type.values())
+
+    # --- act --------------------------
+    with pytest.raises(ValueError) as exc_info:
+        DistanceStoragePlan._check_fits_physical_memory(bytes_by_storage_type, 64 * GIB, is_lazy_available)
+
+    # --- assert -----------------------
+    assert str(exc_info.value) == (
+        f"Distance storage needs ~{gib_needed} GiB, but this machine has 64.0 GiB of physical memory; "
+        f"choose {expected_options}."
     )
+
+
+@pytest.mark.parametrize(
+    "storage_type, is_lazy_available, expected_alternatives",
+    [
+        (
+            FULL_MATRIX,
+            True,
+            " Alternatives: DistanceStorageType.FULL_MATRIX_16BIT (half the memory, 0.025% precision) or "
+            "DistanceStorageType.LAZY (no O(n²) memory).",
+        ),
+        (
+            FULL_MATRIX,
+            False,
+            " Alternatives: DistanceStorageType.FULL_MATRIX_16BIT (half the memory, 0.025% precision).",
+        ),
+        (FULL_MATRIX_16BIT, True, " Alternatives: DistanceStorageType.LAZY (no O(n²) memory)."),
+        (FULL_MATRIX_16BIT, False, ""),
+    ],
+)
+def test_a_full_matrix_that_barely_fits_warns_and_names_the_alternatives(
+    storage_type: DistanceStorageType, is_lazy_available: bool, expected_alternatives: str
+):
+    """The warning states the size of the matrices, and names only storage types that need less memory."""
+    # --- arrange ----------------------
+    expected = (
+        "The distance matrices take ~53.6 GiB, 84% of this machine's 64.0 GiB of physical memory. The solve may become "
+        "much slower if the operating system runs short of memory." + expected_alternatives
+    )
+
+    # --- act / assert -----------------
+    with pytest.warns(DistanceStorageWarning, match=f"^{re.escape(expected)}$"):
+        DistanceStoragePlan._check_fits_physical_memory({storage_type: int(53.6 * GIB)}, 64 * GIB, is_lazy_available)
+
+
+@pytest.mark.parametrize(
+    "bytes_by_storage_type, total_memory_bytes",
+    [
+        ({FULL_MATRIX: 79 * GIB}, 100 * GIB),
+        ({FULL_MATRIX_16BIT: 79 * GIB}, 100 * GIB),
+        ({LAZY: 90 * GIB}, 100 * GIB),  # copies of the vectors are no distance matrices
+        ({FULL_MATRIX: 79 * GIB}, None),  # the total RAM is unknown
+    ],
+)
+def test_the_memory_check_is_silent_below_80_percent_and_without_full_matrices(
+    bytes_by_storage_type: dict[DistanceStorageType, int], total_memory_bytes: int | None
+):
+    """Neither the error nor the warning appears for matrices that fit well, for vectors, or for an unknown RAM."""
+    # --- act / assert -----------------
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        DistanceStoragePlan._check_fits_physical_memory(
+            bytes_by_storage_type, total_memory_bytes, is_lazy_available=True
+        )
+
+
+def test_the_plan_warns_from_80_percent_of_the_memory():
+    """A plan warns when its full matrices, at the bytes per distance of its storage type, take 80% of the RAM."""
+    # --- arrange ----------------------
+    bytes_32bit = data_matrix_bytes((10, 10), np.float32)
+
+    # --- act / assert -----------------
+    with pytest.warns(DistanceStorageWarning, match="80% of this machine's"):
+        _decide_over_vectors([L2], FULL_MATRIX, total_memory_bytes=bytes_32bit * 5 // 4)
+    with pytest.warns(DistanceStorageWarning, match="80% of this machine's"):
+        _decide_over_vectors([L2], FULL_MATRIX_16BIT, total_memory_bytes=bytes_32bit * 5 // 8)
 
 
 def test_infeasible_full_matrix_raises_early():
@@ -352,7 +513,11 @@ def test_fitting_in_memory_counts_the_copies_of_adopted_arrays_only_when_they_ar
 # ==================================================================================================
 @pytest.mark.parametrize(
     "storage_type, expected_kind",
-    [(DistanceStorageType.FULL_MATRIX, KIND_FULL_MATRIX), (DistanceStorageType.LAZY, KIND_LAZY)],
+    [
+        (DistanceStorageType.FULL_MATRIX, KIND_FULL_MATRIX),
+        (DistanceStorageType.FULL_MATRIX_16BIT, KIND_FULL_MATRIX),
+        (DistanceStorageType.LAZY, KIND_LAZY),
+    ],
 )
 def test_each_storage_type_builds_a_store_of_its_kind(storage_type: DistanceStorageType, expected_kind: np.int32):
     """Each storage type builds a store of the matching kind over the problem's items."""
@@ -432,7 +597,7 @@ def test_condensed_input_expands_to_the_square_matrix():
     [
         *(
             pytest.param(_decide_over_vectors([metric], storage_type), id=f"{storage_type.value}-{metric.label}")
-            for storage_type in (DistanceStorageType.FULL_MATRIX, DistanceStorageType.LAZY)
+            for storage_type in CONCRETE_STORAGE_TYPES
             for metric in (L2, COSINE)
         ),
         *(
@@ -462,12 +627,12 @@ def test_published_stores_match_the_in_process_stores(plan: DistanceStoragePlan)
 #  Per-storage-type solve behavior
 # ==================================================================================================
 # A storage type guarantees that it solves the same problem as well, not that it picks the
-# same items: distances may differ in their last bits between storage types, the search is chaotic,
+# same items: each storage type may round a distance differently, the search is chaotic,
 # and one comparison that resolves the other way makes the solver select different items with an equally
 # good score.
 #
 # These tests therefore assert quality, and feasibility on constrained problems.
-@pytest.mark.parametrize("storage_type", [DistanceStorageType.FULL_MATRIX, DistanceStorageType.LAZY])
+@pytest.mark.parametrize("storage_type", CONCRETE_STORAGE_TYPES)
 def test_every_storage_type_reaches_equivalent_quality(storage_type: DistanceStorageType):
     """Each storage type solves an unconstrained problem to within a small margin of the others."""
     # --- arrange ----------------------
@@ -491,7 +656,7 @@ def test_every_storage_type_reaches_equivalent_quality(storage_type: DistanceSto
     assert len({int(i) for i in solution.i_selected}) == 12  # a selection, not a multiset
 
 
-@pytest.mark.parametrize("storage_type", [DistanceStorageType.FULL_MATRIX, DistanceStorageType.LAZY])
+@pytest.mark.parametrize("storage_type", CONCRETE_STORAGE_TYPES)
 def test_every_storage_type_reaches_feasibility(storage_type: DistanceStorageType):
     """Each storage type satisfies a reachable count constraint, whatever items it ends up choosing."""
     # --- arrange ----------------------

@@ -114,12 +114,17 @@ class MaxDivSolverBuilder(SolverBuilderBase):
         produces the data matrices, so their cost is part of the solve and a large matrix is not held
         between building the solver and running it.
 
+        It issues a `DistanceStorageWarning` when the solve allocates full matrices and its data matrices
+        together take most of the machine's physical memory.
+
         Raises:
             ValueError: If any of these holds:
 
                 - `with_initial_selection` was used and `set_initialization_strategy` was called with no
                   `with_preset` call after it;
                 - the storage type is LAZY on a distance-input problem;
+                - the storage type is FULL_MATRIX_16BIT on a problem given as a square distance matrix, which
+                  a single solve reads without copying it;
                 - the data matrices cannot fit in physical memory at all.
         """
         distance_storage_plan, config = self.prepare_storage_and_config()
@@ -140,6 +145,8 @@ class MaxDivSolverBuilder(SolverBuilderBase):
                 - `with_initial_selection` was used and `set_initialization_strategy` was called with no
                   `with_preset` call after it;
                 - the storage type is LAZY on a distance-input problem;
+                - the storage type is FULL_MATRIX_16BIT on a problem given as a square distance matrix, which
+                  a single solve reads without copying it;
                 - the data matrices cannot fit in physical memory at all.
         """
         distance_storage_plan = self._decide_distance_storage_plan(are_adopted_arrays_copied=False)

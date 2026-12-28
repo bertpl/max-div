@@ -7,7 +7,7 @@ from scipy.spatial.distance import squareform
 
 from max_div._core._warnings import DistanceInputWarning
 from max_div._core.constraints import Constraint
-from max_div._core.distance_storage import AdoptingDataMatrixProducer, ComputingDataMatrixProducer
+from max_div._core.distance_storage import AdoptingDataMatrixProducer, ExpandingDataMatrixProducer
 from max_div._core.feasibility import FeasibilityStatus
 from max_div._core.metrics import (
     DistanceMetric,
@@ -305,7 +305,7 @@ def test_problem_new_along_axis_within_the_dimension_count_ok():
 
 @pytest.mark.parametrize("form", ["vectors", "square", "condensed"])
 def test_user_data_matrix_producer_hands_out_the_problems_own_data(form: str):
-    """Vectors and a square input are adopted as they are; a condensed input is expanded into an (n, n) buffer."""
+    """Vectors and a square input are adopted as they are; a condensed input is handed over to be expanded."""
     # --- arrange ----------------------
     vectors = np.random.default_rng(0).random((5, 3)).astype(np.float32)
     matrix = compute_full_matrix(vectors, DistanceMetric.l2_euclidean())
@@ -321,11 +321,9 @@ def test_user_data_matrix_producer_hands_out_the_problems_own_data(form: str):
 
     # --- assert -----------------------
     if form == "condensed":
-        assert isinstance(producer, ComputingDataMatrixProducer)
+        assert isinstance(producer, ExpandingDataMatrixProducer)
+        assert producer.condensed is problem.distances  # ty: ignore[missing-attribute]
         assert producer.shape == (5, 5)
-        buffer = np.empty((5, 5), dtype=np.float32)
-        producer.compute_into(buffer)
-        np.testing.assert_array_equal(buffer, matrix)
     else:
         assert isinstance(producer, AdoptingDataMatrixProducer)
         assert producer.array is (problem.vectors if form == "vectors" else problem.distances)  # ty: ignore[missing-attribute]

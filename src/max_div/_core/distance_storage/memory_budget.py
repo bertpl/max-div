@@ -13,6 +13,12 @@ from numpy.typing import DTypeLike
 # full matrix for problems just above the threshold, where the user can pin `FULL_MATRIX` explicitly.
 AUTO_MEMORY_FRACTION = 1 / 2
 
+# A solve that allocates full matrices gets a warning when its data matrices together take at least this fraction of
+# total physical RAM.  The remaining
+# RAM is an estimate of what the operating system and other programs need: when they get less, the operating system
+# starts to move memory to disk.
+WARNING_MEMORY_FRACTION = 4 / 5
+
 
 def data_matrix_bytes(shape: tuple[int, ...], dtype: DTypeLike) -> int:
     """Return the size in bytes of a data matrix of the given shape and element type."""

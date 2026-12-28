@@ -2,7 +2,6 @@ import warnings
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from dataclasses import dataclass
-from functools import partial
 from typing import ClassVar
 
 import numpy as np
@@ -12,8 +11,8 @@ from max_div._core.constraints import Constraint, to_numpy_constraints
 from max_div._core.distance_storage import (
     USER_MATRIX_ID,
     AdoptingDataMatrixProducer,
-    ComputingDataMatrixProducer,
     DataMatrixProducer,
+    ExpandingDataMatrixProducer,
 )
 from max_div._core.feasibility import (
     FeasibilityResult,
@@ -399,5 +398,4 @@ class DistanceMaxDivProblem(MaxDivProblem):
         if self.has_full_matrix:
             return AdoptingDataMatrixProducer(self.distances)
         else:
-            n = self.n
-            return ComputingDataMatrixProducer((n, n), partial(expand_condensed, self.distances, n))
+            return ExpandingDataMatrixProducer(self.distances, n=self.n)

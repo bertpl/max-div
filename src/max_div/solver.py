@@ -1,6 +1,6 @@
 """Public API for building and running Maximum Diversity solvers."""
 
-from ._core._warnings import ParallelSolvingWarning, SolverBudgetWarning
+from ._core._warnings import DistanceStorageWarning, ParallelSolvingWarning, SolverBudgetWarning
 from ._core.distance_storage import DistanceStorageType
 from ._core.numba_precompile import numba_precompile
 from ._core.solver import (
@@ -29,6 +29,7 @@ from ._core.solver import (
 __all__ = [
     "ConstraintPenalty",
     "DistanceStorageType",
+    "DistanceStorageWarning",
     "InitializationStrategy",
     "MaxDivSolver",
     "MaxDivSolverBuilder",

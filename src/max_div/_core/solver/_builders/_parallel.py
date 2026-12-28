@@ -147,6 +147,9 @@ class ParallelMaxDivSolverBuilder(SolverBuilderBase):
         counts the arrays that already exist, such as the user's vectors or distances, because
         publishing them into shared memory copies them.
 
+        It issues a `DistanceStorageWarning` when the solve allocates full matrices and its data matrices
+        together take most of the machine's physical memory.
+
         Raises:
             ValueError: If any of these holds:
 

@@ -9,7 +9,8 @@
   distance store reads, together with its scale: the factor that converts the array's values to the actual distances
   or coordinates.
 - `storage_plan` decides, before a solve starts, how each distance of a solve is stored and which data
-  matrices its distance stores read, and refuses a solve whose data matrices cannot fit in memory.
+  matrices its distance stores read.  It refuses a solve whose data matrices cannot fit in memory, and warns
+  about full matrices that take most of it.
 - `allocation` decides where the array of each data matrix is placed in memory.
 - `data_matrix_readers` returns a solve's data matrices by matrix id, in a single solve or in a worker of a
   parallel solve.
@@ -17,7 +18,13 @@
   workers where to find each data matrix.
 """
 
-from .data_matrix_producer import AdoptingDataMatrixProducer, ComputingDataMatrixProducer, DataMatrixProducer
+from .data_matrix_producer import (
+    AdoptingDataMatrixProducer,
+    Computing16BitDataMatrixProducer,
+    ComputingDataMatrixProducer,
+    DataMatrixProducer,
+    ExpandingDataMatrixProducer,
+)
 from .data_matrix_publisher import PublishedDataMatrixRecords, SharedMemoryDataMatrixPublisher
 from .data_matrix_readers import InProcessDataMatrixReader, SharedMemoryDataMatrixReader
 from .memory_budget import total_physical_memory_bytes
@@ -27,11 +34,13 @@ from .storage_plan import USER_MATRIX_ID, DistanceStoragePlan
 __all__ = [
     "USER_MATRIX_ID",
     "AdoptingDataMatrixProducer",
+    "Computing16BitDataMatrixProducer",
     "ComputingDataMatrixProducer",
     "DataMatrixProducer",
     "DistanceStoragePlan",
     "DistanceStorageType",
     "DistanceStorageTypes",
+    "ExpandingDataMatrixProducer",
     "InProcessDataMatrixReader",
     "PublishedDataMatrixRecords",
     "SharedMemoryDataMatrixPublisher",

@@ -13,12 +13,19 @@ class DistanceStorageType(StrEnum):
     storage type is reported in the solution summary.
 
     Pinning a storage type overrides the policy — `LAZY` requires vectors, so it is unavailable for
-    distance-input problems.  A condensed distance input is expanded to the full matrix, at twice its
-    memory.
+    distance-input problems.  A condensed distance input is expanded to a full matrix, which
+    under `FULL_MATRIX` takes twice the memory of the input.
+
+    `FULL_MATRIX_16BIT` halves the memory of a full matrix, and rounds each distance by at most 0.025%, or
+    by more when the distance is below about a billionth of the largest one.  `AUTO` never picks it.
+
+    `FULL_MATRIX_16BIT` is unavailable for a single solve over a square distance matrix: that solve reads
+    the user's own matrix, so a 16-bit one would only add memory.
     """
 
     AUTO = "auto"
     FULL_MATRIX = "full_matrix"
+    FULL_MATRIX_16BIT = "full_matrix_16bit"
     LAZY = "lazy"
 
 

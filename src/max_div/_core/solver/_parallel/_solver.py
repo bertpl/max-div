@@ -72,7 +72,11 @@ class ParallelMaxDivSolver:
                 solve's progress bar because parallel runs are typically longer.
 
         Raises:
-            ValueError: If no worker reported a result, which means every one of them failed.
+            ValueError: If any of these holds:
+
+                - no worker reported a result, which means every one of them failed;
+                - the storage type is FULL_MATRIX_16BIT and the distance metric gives an infinite, NaN or
+                  negative distance, which a 16-bit matrix cannot hold.
         """
         progress_reporter = ProgressReporter.from_verbosity(verbosity, worker_columns=True)
         # The budget starts counting before the distances are computed, so it charges the whole

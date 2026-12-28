@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Unreleased
 
 ### Added
+- Add the `FULL_MATRIX_16BIT` distance storage type, which halves the memory of full distance matrices at a small loss of precision
+- Add a warning when full distance matrices take 80% or more of the RAM
 
 ### Changed
 
