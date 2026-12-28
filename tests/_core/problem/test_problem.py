@@ -129,6 +129,42 @@ def test_problem_rejects_malformed_vectors_or_k(entry_point: str, ndims: int, n:
         _ = _vector_problem(entry_point, vectors, k)
 
 
+@pytest.mark.parametrize(
+    "value, reported",
+    [(np.nan, "nan"), (np.inf, "inf"), (-np.inf, "-inf"), (1e39, "inf")],
+    ids=["nan", "inf", "-inf", "too-large-for-float32"],
+)
+@pytest.mark.parametrize("entry_point", _ENTRY_POINTS)
+def test_problem_rejects_vectors_that_are_not_finite_as_float32(entry_point: str, value: float, reported: str):
+    """The error names the first row with a non-finite value, and no numpy overflow warning precedes it."""
+    # --- arrange ----------------------
+    vectors = np.ones((10, 5), dtype=np.float64)
+    vectors[3, 1] = value
+    vectors[7, 0] = np.nan
+
+    # --- act & assert -----------------
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(ValueError) as exc_info:
+            _ = _vector_problem(entry_point, vectors, 3)
+    assert str(exc_info.value) == (f"Vectors must all be finite (no NaN or inf) as float32; found {reported} in row 3.")
+
+
+@pytest.mark.parametrize("entry_point", _ENTRY_POINTS)
+def test_problem_accepts_the_largest_float32_values(entry_point: str):
+    """Vectors that float32 can hold are accepted, however large they are."""
+    # --- arrange ----------------------
+    largest = np.finfo(np.float32).max
+    vectors = np.full((10, 5), largest, dtype=np.float64)
+    vectors[3] = -largest
+
+    # --- act --------------------------
+    problem = _vector_problem(entry_point, vectors, 3)
+
+    # --- assert -----------------------
+    assert np.array_equal(problem.vectors, vectors)
+
+
 @pytest.mark.parametrize("largest_index, valid", [(9, True), (10, False)], ids=["n-1-in-range", "n-out-of-range"])
 @pytest.mark.parametrize("entry_point", _ENTRY_POINTS)
 def test_problem_constraint_index_range_check(entry_point: str, largest_index: int, valid: bool):
