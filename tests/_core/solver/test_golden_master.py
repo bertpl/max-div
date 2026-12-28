@@ -60,9 +60,11 @@ import numpy as np
 import pytest
 from numba import config as numba_config
 from numpy.typing import NDArray
+from scipy.spatial.distance import squareform
 
 from max_div._core.benchmark_problems import BenchmarkProblemFactory
 from max_div._core.constraints import Constraint
+from max_div._core.distance_storage import DistanceStorageType
 from max_div._core.metrics import DistanceMetric, DiversityMetric
 from max_div._core.problem import MaxDivProblem
 from max_div._core.solver import MaxDivSolverBuilder, ParallelMaxDivSolverBuilder, SolverPreset, Verbosity
@@ -98,6 +100,9 @@ PARALLEL_GROUPINGS = {
 PARALLEL_PROBLEM = "U1"
 PARALLEL_PRESET = SolverPreset.SMART
 PARALLEL_SEED = 42
+
+# 1 case solves from a 16-bit distance matrix, because the reads of its elements are compiled separately
+CASE_16BIT = ("U1", SolverPreset.SMART, 42)
 
 # with JIT compilation on, the test runs only on request (see the module docstring)
 IS_JIT_GOLDEN_MASTER_REQUESTED = os.environ.get("MAX_DIV_JIT_GOLDEN_MASTER") == "1"
@@ -153,8 +158,10 @@ def _distances_from(vectors: NDArray[np.float32], metric: DistanceMetric) -> NDA
     return np.ascontiguousarray(matrix)
 
 
-def _problem(problem_name: str) -> MaxDivProblem:
+def _problem(problem_name: str, is_condensed: bool = False) -> MaxDivProblem:
     """Return the benchmark problem on bit-identical inputs: quantized vectors and a numpy-built distance matrix.
+
+    With `is_condensed`, the problem gets the distances as a condensed vector, not as a square matrix.
 
     When the name ends in REQUIRED_ITEMS_SUFFIX, the problem gets 1 more constraint, which requires the first and the
     last item in every selection.
@@ -170,8 +177,9 @@ def _problem(problem_name: str) -> MaxDivProblem:
     # mapping) whose SIMD implementations differ ~1 ULP across CPU generations; rounding to a coarse
     # grid absorbs that, so the solver runs on bit-identical inputs on every machine
     vectors = np.round(generated.vectors, 2).astype(np.float32)
+    distances = _distances_from(vectors, generated.distance_metric)
     return MaxDivProblem.from_distances(
-        distances=_distances_from(vectors, generated.distance_metric),
+        distances=squareform(distances) if is_condensed else distances,
         k=generated.k,
         diversity_metric=generated.diversity_metric,
         constraints=constraints,
@@ -182,6 +190,19 @@ def _solve(problem_name: str, preset: SolverPreset, seed: int) -> MaxDivSolution
     """Solve the single-solver case of the given problem, preset and seed."""
     solver = (
         MaxDivSolverBuilder(_problem(problem_name))
+        .with_preset(iterations(N_ITERATIONS), preset)
+        .with_seed(seed)
+        .build()
+    )
+    return solver.solve(verbosity=Verbosity.SILENT)
+
+
+def _solve_16bit() -> MaxDivSolution:
+    """Solve the case of `CASE_16BIT`; the distances are condensed, because 16-bit storage refuses a square matrix."""
+    problem_name, preset, seed = CASE_16BIT
+    solver = (
+        MaxDivSolverBuilder(_problem(problem_name, is_condensed=True))
+        .with_distance_storage(DistanceStorageType.FULL_MATRIX_16BIT)
         .with_preset(iterations(N_ITERATIONS), preset)
         .with_seed(seed)
         .build()
@@ -240,6 +261,11 @@ def _parallel_case_key(grouping_name: str) -> str:
     return f"parallel|{grouping_name}|{_case_key(PARALLEL_PROBLEM, PARALLEL_PRESET, PARALLEL_SEED)}"
 
 
+def _16bit_case_key() -> str:
+    """Return the expected-data key of the case that solves from a 16-bit distance matrix."""
+    return f"16bit|{_case_key(*CASE_16BIT)}"
+
+
 # ==================================================================================================
 #  Tests
 # ==================================================================================================
@@ -295,6 +321,22 @@ def test_golden_master_parallel(grouping_name: str, expected_data: dict[str, Any
     assert _convert_parallel_solution_to_record(solution) == expected  # exact equality, incl. float bits
 
 
+@pytest.mark.skipif(
+    _is_numba_jit_enabled() and not IS_JIT_GOLDEN_MASTER_REQUESTED,
+    reason="with JIT compilation on, the golden master runs only with MAX_DIV_JIT_GOLDEN_MASTER=1",
+)
+def test_golden_master_16bit(expected_data: dict[str, Any]):
+    """A seeded solve from a 16-bit distance matrix reproduces the expected data of the current JIT setting."""
+    # --- arrange ----------------------
+    expected = expected_data["cases"][_16bit_case_key()]
+
+    # --- act --------------------------
+    solution = _solve_16bit()
+
+    # --- assert -----------------------
+    assert _convert_solution_to_record(solution) == expected  # exact equality, incl. float bits
+
+
 # ==================================================================================================
 #  Regeneration mode
 # ==================================================================================================
@@ -311,6 +353,7 @@ def regenerate_for_current_jit_setting() -> None:
         records[_parallel_case_key(grouping_name)] = _convert_parallel_solution_to_record(
             _solve_parallel(grouping_name)
         )
+    records[_16bit_case_key()] = _convert_solution_to_record(_solve_16bit())
     data_file = _data_file(_is_numba_jit_enabled())
     data = {"fingerprint": _runtime_fingerprint(), "cases": records}
     data_file.write_text(json.dumps(data, indent=1) + "\n")

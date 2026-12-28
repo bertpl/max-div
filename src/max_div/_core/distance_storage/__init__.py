@@ -17,7 +17,13 @@
   workers where to find each data matrix.
 """
 
-from .data_matrix_producer import AdoptingDataMatrixProducer, ComputingDataMatrixProducer, DataMatrixProducer
+from .data_matrix_producer import (
+    AdoptingDataMatrixProducer,
+    Computing16BitDataMatrixProducer,
+    ComputingDataMatrixProducer,
+    DataMatrixProducer,
+    ExpandingDataMatrixProducer,
+)
 from .data_matrix_publisher import PublishedDataMatrixRecords, SharedMemoryDataMatrixPublisher
 from .data_matrix_readers import InProcessDataMatrixReader, SharedMemoryDataMatrixReader
 from .memory_budget import total_physical_memory_bytes
@@ -27,11 +33,13 @@ from .storage_plan import USER_MATRIX_ID, DistanceStoragePlan
 __all__ = [
     "USER_MATRIX_ID",
     "AdoptingDataMatrixProducer",
+    "Computing16BitDataMatrixProducer",
     "ComputingDataMatrixProducer",
     "DataMatrixProducer",
     "DistanceStoragePlan",
     "DistanceStorageType",
     "DistanceStorageTypes",
+    "ExpandingDataMatrixProducer",
     "InProcessDataMatrixReader",
     "PublishedDataMatrixRecords",
     "SharedMemoryDataMatrixPublisher",

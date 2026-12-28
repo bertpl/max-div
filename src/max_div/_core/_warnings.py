@@ -26,6 +26,10 @@ class DistanceInputWarning(MaxDivWarning):
     """Distance input needed intervention at the problem boundary: a conversion copy or a symmetry repair."""
 
 
+class DistanceStorageWarning(MaxDivWarning):
+    """The full distance matrices of a solve take most of the machine's physical memory."""
+
+
 class ParallelSolvingWarning(MaxDivWarning):
     """Solving in parallel was configured in a way that cannot help, or that runs more workers than there are cores."""
 

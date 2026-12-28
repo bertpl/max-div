@@ -10,10 +10,9 @@ from max_div._core._utils import stdout_to_file
 from max_div._core.constraints import Constraint
 from max_div._core.distance_storage import DistanceStorageType
 from max_div._core.metrics import DistanceMetric, DiversityMetric, HybridAggregationBase, HybridDiversityMetric
-from max_div._core.metrics._distance import DataMatrix, DataMatrixReader, convert_full_float32_to_full_uint16
 from max_div._core.numba_precompile import numba_precompile
 from max_div._core.problem import MaxDivProblem
-from max_div._core.solver import MaxDivSolution, MaxDivSolver, MaxDivSolverBuilder, Verbosity
+from max_div._core.solver import MaxDivSolution, MaxDivSolverBuilder, Verbosity
 from max_div._core.solver._builders import ParallelMaxDivSolverBuilder
 from max_div._core.solver._duration import iterations
 from max_div._core.solver._presets import SolverPreset
@@ -756,18 +755,6 @@ def test_a_solution_records_the_labels_of_its_diversity_objectives():
 # ==================================================================================================
 #  16-bit distance matrices
 # ==================================================================================================
-class _As16BitDataMatrixReader(DataMatrixReader):
-    """This reader returns each full matrix of another reader with 16 bits per distance."""
-
-    def __init__(self, reader: DataMatrixReader) -> None:
-        """Keep the reader of the 32-bit matrices."""
-        self._reader = reader
-
-    def data_matrix(self, matrix_id: int) -> DataMatrix:
-        """Return the converted matrix."""
-        return convert_full_float32_to_full_uint16(self._reader.data_matrix(matrix_id).array)
-
-
 @pytest.mark.parametrize(
     "diversity_metric",
     [
@@ -792,11 +779,11 @@ def test_a_solve_over_16_bit_distances_selects_the_same_items_when_the_format_ho
         constraints=[Constraint(int_set=range(50), min_count=8, max_count=12)],
     )
 
-    def _build_solver() -> MaxDivSolver:
-        """Return a new seeded solver over full matrices."""
+    def _solve(storage_type: DistanceStorageType) -> MaxDivSolution:
+        """Solve the problem with a fixed seed, from distances of the given storage type."""
         return (
             MaxDivSolverBuilder(problem)
-            .with_distance_storage(DistanceStorageType.FULL_MATRIX)
+            .with_distance_storage(storage_type)
             .set_initialization_strategy(InitializationStrategy.farthest_point(candidate_pool_size=16))
             .add_solver_step(
                 OptimizationStep(
@@ -805,16 +792,41 @@ def test_a_solve_over_16_bit_distances_selects_the_same_items_when_the_format_ho
             )
             .with_seed(5)
             .build()
+            .solve(verbosity=Verbosity.SILENT)
         )
 
-    solver_32bit, solver_16bit = _build_solver(), _build_solver()
-    provide_32bit_data_matrix_reader = solver_16bit._data_matrix_reader_provider
-    solver_16bit._data_matrix_reader_provider = lambda: _As16BitDataMatrixReader(provide_32bit_data_matrix_reader())
-
     # --- act --------------------------
-    solution_32bit = solver_32bit.solve(verbosity=Verbosity.SILENT)
-    solution_16bit = solver_16bit.solve(verbosity=Verbosity.SILENT)
+    solution_32bit = _solve(DistanceStorageType.FULL_MATRIX)
+    solution_16bit = _solve(DistanceStorageType.FULL_MATRIX_16BIT)
 
     # --- assert -----------------------
     np.testing.assert_array_equal(solution_16bit.i_selected, solution_32bit.i_selected)
     assert solution_16bit.score == solution_32bit.score
+    assert "storage=full_matrix_16bit (L1)" in str(solution_16bit)
+
+
+def test_a_parallel_solve_reads_16_bit_distances_from_shared_memory():
+    """Each distance of a hybrid metric gets a 16-bit matrix, and the workers score a selection by its distances."""
+    # --- arrange ----------------------
+    vectors = np.random.default_rng(12).random((60, 3)).astype(np.float32)
+    hybrid = HybridDiversityMetric.geomean_of(
+        DiversityMetric.min_separation(), DiversityMetric.min_separation().over(DistanceMetric.l1_manhattan())
+    )
+    problem = MaxDivProblem.new(vectors, k=8, diversity_metric=hybrid)
+
+    # --- act --------------------------
+    solution = (
+        ParallelMaxDivSolverBuilder(problem)
+        .with_workers(iterations(100), 2)
+        .with_distance_storage(DistanceStorageType.FULL_MATRIX_16BIT)
+        .with_seed(3)
+        .build()
+        .solve(verbosity=Verbosity.SILENT)
+    )
+
+    # --- assert -----------------------
+    selected = vectors[solution.i_selected]
+    l2 = condensed_distances(selected, DistanceMetric.l2_euclidean()).min()
+    l1 = condensed_distances(selected, DistanceMetric.l1_manhattan()).min()
+    assert solution.score.diversity == pytest.approx(np.sqrt(l2 * l1), rel=1e-3)
+    assert "storage=full_matrix_16bit (L2, L1)" in str(solution)

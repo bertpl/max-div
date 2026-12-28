@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from numpy.typing import NDArray
 
-from max_div._core.metrics._distance import DataMatrix
+from max_div._core.metrics._distance import DataMatrix, expand_condensed
 
 from .allocation import DataMatrixAllocator
 from .memory_budget import data_matrix_bytes
@@ -79,6 +79,28 @@ class AdoptingDataMatrixProducer(DataMatrixProducer):
             return 0
 
 
+@dataclass(frozen=True, eq=False)
+class ExpandingDataMatrixProducer(DataMatrixProducer):
+    """An expanding data matrix producer expands condensed distances into a full matrix in the allocator's buffer."""
+
+    condensed: NDArray[np.float32]
+    n: int
+
+    @property
+    def shape(self) -> tuple[int, ...]:
+        """Return the shape of the full matrix."""
+        return self.n, self.n
+
+    def produce(self, matrix_id: int, allocator: DataMatrixAllocator) -> DataMatrix:
+        """Allocate a buffer for the full matrix, expand the distances into it, and return the data matrix."""
+        buffer = allocator.allocate(matrix_id, self.shape, np.float32)
+        return DataMatrix(expand_condensed(self.condensed, self.n, out=buffer), scale=np.float32(1.0))
+
+    def bytes_to_allocate(self, is_adopted_array_copied: bool) -> int:
+        """Return the size of the full matrix, which every allocator allocates."""
+        return data_matrix_bytes(self.shape, np.float32)
+
+
 @dataclass(frozen=True, eq=False, slots=True)
 class ComputingDataMatrixProducer(DataMatrixProducer):
     """A computing data matrix producer computes its matrix into a buffer from the allocator, so it is never copied."""
@@ -100,3 +122,24 @@ class ComputingDataMatrixProducer(DataMatrixProducer):
     def bytes_to_allocate(self, is_adopted_array_copied: bool) -> int:
         """Return the size of the buffer, which every allocator allocates."""
         return data_matrix_bytes(self.shape, np.float32)
+
+
+@dataclass(frozen=True, eq=False, slots=True)
+class Computing16BitDataMatrixProducer(DataMatrixProducer):
+    """A computing 16-bit data matrix producer computes a distance matrix with 16 bits per distance into a buffer.
+
+    The scale of the matrix is known only after its distances are, so the function that computes the matrix returns
+    the data matrix, scale included.
+    """
+
+    shape: tuple[int, ...] = field()  # `field()` keeps the field required, as in `ComputingDataMatrixProducer`
+    # compute writes the whole matrix into its buffer argument, and returns the data matrix over that buffer
+    compute: Callable[[NDArray[np.uint16]], DataMatrix]
+
+    def produce(self, matrix_id: int, allocator: DataMatrixAllocator) -> DataMatrix:
+        """Allocate a uint16 buffer of this producer's shape, compute the matrix into it, and return the data matrix."""
+        return self.compute(allocator.allocate(matrix_id, self.shape, np.uint16))
+
+    def bytes_to_allocate(self, is_adopted_array_copied: bool) -> int:
+        """Return the size of the buffer, which every allocator allocates."""
+        return data_matrix_bytes(self.shape, np.uint16)

@@ -1,12 +1,16 @@
 import numpy as np
 import pytest
+from scipy.spatial.distance import squareform
 
 from max_div._core.distance_storage.allocation import InProcessDataMatrixAllocator, SharedMemoryDataMatrixAllocator
 from max_div._core.distance_storage.data_matrix_producer import (
     AdoptingDataMatrixProducer,
+    Computing16BitDataMatrixProducer,
     ComputingDataMatrixProducer,
     DataMatrixProducer,
+    ExpandingDataMatrixProducer,
 )
+from max_div._core.metrics._distance import DataMatrix
 
 
 def _vectors() -> np.ndarray:
@@ -81,6 +85,42 @@ def test_computing_producer_requires_its_shape():
 
 
 # ==================================================================================================
+#  ExpandingDataMatrixProducer
+# ==================================================================================================
+def test_expanding_producer_writes_each_distance_to_both_halves():
+    """Condensed distances become a full float32 matrix with a zero diagonal."""
+    # --- arrange ----------------------
+    condensed = np.array([1.0, 2.0, 3.0], dtype=np.float32)
+
+    # --- act --------------------------
+    data_matrix = ExpandingDataMatrixProducer(condensed, 3).produce(1, InProcessDataMatrixAllocator())
+
+    # --- assert -----------------------
+    np.testing.assert_array_equal(data_matrix.array, squareform(condensed))
+    assert data_matrix.array.dtype == np.float32
+
+
+# ==================================================================================================
+#  Computing16BitDataMatrixProducer
+# ==================================================================================================
+def test_computing_16bit_producer_returns_the_data_matrix_that_its_function_returns():
+    """The function fills a uint16 buffer of the producer's shape, and decides the scale."""
+
+    # --- arrange ----------------------
+    def _fill_with_sevens(buffer: np.ndarray) -> DataMatrix:
+        buffer[:] = 7
+        return DataMatrix(buffer, scale=np.float32(0.5))
+
+    # --- act --------------------------
+    data_matrix = Computing16BitDataMatrixProducer((2, 2), _fill_with_sevens).produce(1, InProcessDataMatrixAllocator())
+
+    # --- assert -----------------------
+    np.testing.assert_array_equal(data_matrix.array, np.full((2, 2), 7, dtype=np.uint16))
+    assert data_matrix.array.dtype == np.uint16
+    assert data_matrix.scale == 0.5
+
+
+# ==================================================================================================
 #  Shape and size
 # ==================================================================================================
 @pytest.mark.parametrize(
@@ -90,8 +130,10 @@ def test_computing_producer_requires_its_shape():
         (AdoptingDataMatrixProducer(np.zeros((4, 3), dtype=np.float32)), True, 48),
         (ComputingDataMatrixProducer((5, 5), print), False, 100),
         (ComputingDataMatrixProducer((5, 5), print), True, 100),
+        (ExpandingDataMatrixProducer(np.zeros(10, dtype=np.float32), 5), False, 100),
+        (Computing16BitDataMatrixProducer((5, 5), print), False, 50),
     ],
-    ids=["adopted-in-place", "adopted-copied", "computed", "computed-adopted-copied"],
+    ids=["adopted-in-place", "adopted-copied", "computed", "computed-adopted-copied", "expanded", "computed-16-bit"],
 )
 def test_bytes_to_allocate_counts_a_computed_matrix_and_an_adopted_one_only_when_copied(
     producer: DataMatrixProducer, is_adopted_array_copied: bool, expected_bytes: int

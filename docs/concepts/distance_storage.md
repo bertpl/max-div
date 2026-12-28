@@ -22,6 +22,8 @@ solver = (
   become feasible. Available only when the problem is built from vectors; selecting `LAZY` for a
   problem built via `from_distances` makes `build()` raise a `ValueError`.
     - A [custom distance function](glossary.md#custom-distance-function) works with `LAZY` too, so a distance that max-div does not implement does not need a full matrix.
+- **`FULL_MATRIX_16BIT`** — a full `n x n` matrix with 16 bits per distance, which takes half the memory of
+  `FULL_MATRIX`, and rounds each distance by at most 0.025%. `AUTO` never picks it.
 - **`AUTO`** (default) — picks a storage type per distance:
     - **Vector problems:** a full matrix for every distance when all the full matrices together fit in half of the total RAM, since reading a distance from a full matrix is faster than computing it under any metric.
         - **When the matrices do not all fit,** the distances that are most expensive to compute get the full matrices and the rest are lazy; an `along_axis` distance is the cheapest to compute, so it is the first to stay lazy.
@@ -29,7 +31,53 @@ solver = (
 
     The resolved storage type per distance is reported in the solution summary, e.g. `storage=full_matrix (L2)`, or `storage=full_matrix (user distances)` for a problem built via `from_distances` — pin a storage type explicitly to override.
 
-## I. Reproducibility { #reproducibility }
+## I. Choosing a storage type { #choosing-a-storage-type }
+
+| | `FULL_MATRIX` | `FULL_MATRIX_16BIT` | `LAZY` |
+|---|---|---|---|
+| Memory per pair of items | 8 bytes | 4 bytes | none |
+| Rounding error per distance | none | up to 0.025% | none |
+| Before the search starts | computes every distance | computes every distance twice | nothing |
+| During the search | fast | fast | slower, most for metrics that are expensive to compute |
+| Chosen by `AUTO` | when it fits in half of the RAM | never | otherwise |
+
+A full matrix holds each pair of items twice, so 8 bytes per pair are 4 bytes per matrix element. The rounding error is relative to the 32-bit distance.
+
+**`FULL_MATRIX_16BIT` is meant for problems that are too large for `FULL_MATRIX`**, and for which `LAZY` is slow. It fits about 1.4 times as many items in the same memory:
+
+```python
+solver = (
+    MaxDivSolverBuilder(problem)
+    .with_preset(minutes(10))
+    .with_distance_storage(DistanceStorageType.FULL_MATRIX_16BIT)
+    .build()
+)
+```
+
+- **Very small distances keep fewer digits.** The error of 0.025% holds for distances down to about a billionth of the largest one. For `l2s_euclidean_squared()`, that is the squared distance, so it holds for items down to about 1/32,000 of the largest distance apart.
+- **Only a distance of 0 is stored as 0.** A distance that is too small for the format is stored as the smallest value above 0, so different items never look like duplicates.
+- **Invalid distances raise an error.** `solve()` raises a `ValueError` when the metric gives an infinite, NaN or negative distance, because a 16-bit matrix cannot hold one.
+
+### Distances that you supply
+
+For a problem built via `from_distances`, 16-bit storage is available whenever max-div builds a matrix of its own. The memory below includes your own `float32` array, for `n` items:
+
+| Your distances | Solve | `FULL_MATRIX` | `FULL_MATRIX_16BIT` |
+|---|---|---|---|
+| Square matrix | single | 4 n² bytes, reads your matrix | not available: `build()` raises a `ValueError` |
+| Square matrix | [parallel](parallel_solving.md) | 8 n² bytes | 6 n² bytes |
+| Condensed vector | single or parallel | 6 n² bytes | 4 n² bytes |
+
+## II. Memory limits { #memory-limits }
+
+`build()` compares the memory for the distances with the total RAM of the machine:
+
+- **80% of the RAM or more in full matrices:** `build()` issues a `DistanceStorageWarning`. The solve still runs, but it can become much slower if the operating system runs short of memory.
+- **More than the RAM:** `build()` raises a `ValueError`.
+
+Both messages name the storage types that need less memory. The check does not count what other programs or your own arrays take. Import `DistanceStorageWarning` from `max_div.solver` to filter the warning.
+
+## III. Reproducibility { #reproducibility }
 
 **On one machine, with the same installed versions — max-div's and numba's — and the same
 storage type, a seeded solve on an iteration budget is exactly reproducible**: run it again and you
