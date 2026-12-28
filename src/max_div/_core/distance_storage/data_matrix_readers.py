@@ -93,7 +93,7 @@ class SharedMemoryDataMatrixReader(DataMatrixReader):
     #  Helpers
     # --------------------------------------------------------------------------
     def _close(self) -> None:
-        """Close this process's mapping of every attached segment, and forget the data matrices over them."""
+        """Drop every data matrix, and close this process's mapping of every attached segment."""
         self._data_matrices.clear()
         for segment in self._segments:
             segment.close()

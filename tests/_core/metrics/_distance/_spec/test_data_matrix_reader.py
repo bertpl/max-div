@@ -16,7 +16,7 @@ def test_a_reader_must_implement_data_matrix():
 
         def data_matrix(self, matrix_id: int) -> DataMatrix:
             """Return a 2x2 data matrix filled with `matrix_id`."""
-            return DataMatrix(np.full((2, 2), matrix_id, dtype=np.float32), np.float32(1.0))
+            return DataMatrix(np.full((2, 2), matrix_id, dtype=np.float32), scale=np.float32(1.0))
 
     # --- act / assert -----------------
     with pytest.raises(TypeError):

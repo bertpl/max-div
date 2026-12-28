@@ -1,6 +1,6 @@
 """A data matrix is the array that a distance store reads, together with the scale of its values."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 from numpy.typing import NDArray
@@ -13,19 +13,19 @@ from numpy.typing import NDArray
 class DataMatrix:
     """A data matrix holds a full distance matrix or a set of vectors, and the scale of the stored values.
 
-    The actual value, a distance or a coordinate, is the number that an array element represents, times the
-    scale.  The element type of the array says how it represents that number:
+    Each actual value, which is a distance or a coordinate, equals the scale times the number that an array
+    element represents.  The element type of the array says how an element represents that number:
 
     - **float32:** the element is the actual value itself, so the scale is always 1.
     - **uint16:** the element holds the bits of a floating-point number with 5 exponent bits, 11 fraction bits
-      and no sign bit.  The scale can be any positive, finite number.
+      and no sign bit; the exponent bias is 15, as in float16.  The scale can be any positive, finite number.
 
     Raises:
         ValueError: If the array has another element type, or a scale that its element type does not allow.
     """
 
     array: NDArray
-    scale: np.float32
+    scale: np.float32 = field(kw_only=True)
 
     def __post_init__(self) -> None:
         """Reject an unsupported element type, and a scale that the element type does not allow."""

@@ -64,7 +64,7 @@ class _Uint16DataMatrixProducer(DataMatrixProducer):
         """Copy the given array into a buffer of the allocator."""
         buffer = allocator.allocate(matrix_id, self.shape, np.uint16)
         buffer[:] = self.data_matrix.array
-        return DataMatrix(buffer, self.data_matrix.scale)
+        return DataMatrix(buffer, scale=self.data_matrix.scale)
 
     def bytes_to_allocate(self, is_adopted_array_copied: bool) -> int:
         """Return the size of the array; the publisher does not ask for it."""
@@ -75,7 +75,7 @@ def test_a_published_uint16_data_matrix_keeps_its_element_type_and_its_scale():
     """A reader over shared memory returns the values, the element type and the scale of a uint16 data matrix."""
     # --- arrange ----------------------
     array = np.arange(9, dtype=np.uint16).reshape(3, 3)
-    producers = {2: _Uint16DataMatrixProducer(DataMatrix(array, np.float32(2.0**-16)))}
+    producers = {2: _Uint16DataMatrixProducer(DataMatrix(array, scale=np.float32(2.0**-16)))}
 
     # --- act --------------------------
     with (

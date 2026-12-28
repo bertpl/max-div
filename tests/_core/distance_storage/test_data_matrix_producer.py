@@ -37,7 +37,7 @@ def test_adopting_producer_hands_over_the_array_itself_in_process():
 
 
 def test_adopting_producer_is_copied_into_shared_memory_under_its_id():
-    """In shared memory, an adopted array is copied into a segment that the allocator keeps under its matrix id."""
+    """In shared memory, an adopted array is copied into a segment, and its name is recorded under the matrix id."""
     # --- arrange ----------------------
     vectors = _vectors()
     allocator = SharedMemoryDataMatrixAllocator()

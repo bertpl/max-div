@@ -6,7 +6,8 @@
 - `storage` holds the public choice.
 - `memory_budget` sizes a data matrix in bytes and probes the machine's RAM.
 - `data_matrix_producer` says how each data matrix of a solve is produced; a data matrix is the array that a
-  distance store reads, together with the scale of the array's values.
+  distance store reads, together with its scale: the factor that converts the array's values to the actual distances
+  or coordinates.
 - `storage_plan` decides, before a solve starts, how each distance of a solve is stored and which data
   matrices its distance stores read, and refuses a solve whose data matrices cannot fit in memory.
 - `allocation` decides where the array of each data matrix is placed in memory.

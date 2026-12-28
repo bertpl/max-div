@@ -89,7 +89,7 @@ class PublishedDataMatrixRecord(NamedTuple):
         Use the data matrix only while the segment is open: reading it after the segment is closed crashes the
         process, and nothing is raised.
         """
-        return DataMatrix(np.ndarray(self.shape, dtype=self.dtype, buffer=segment.buf), self.scale)
+        return DataMatrix(np.ndarray(self.shape, dtype=self.dtype, buffer=segment.buf), scale=self.scale)
 
     # --------------------------------------------------------------------------
     #  Factory methods

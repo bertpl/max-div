@@ -38,7 +38,7 @@ class _DictDataMatrixReader(DataMatrixReader):
 
     def data_matrix(self, matrix_id: int) -> DataMatrix:
         """Return the data matrix over the array with the given id."""
-        return DataMatrix(self._arrays[matrix_id], np.float32(1.0))
+        return DataMatrix(self._arrays[matrix_id], scale=np.float32(1.0))
 
 
 # ==================================================================================================

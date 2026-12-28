@@ -38,7 +38,7 @@ def test_in_process_adopt_returns_the_array_itself():
 #  SharedMemoryDataMatrixAllocator
 # ==================================================================================================
 def test_shared_allocator_creates_one_segment_per_matrix_id():
-    """Each data matrix lives in a segment of its own, whose name the allocator returns by matrix id."""
+    """Each data matrix is placed in a segment of its own, whose name the allocator returns by matrix id."""
     # --- arrange ----------------------
     allocator = SharedMemoryDataMatrixAllocator()
 

@@ -21,7 +21,7 @@ GIB = 2**30
 def test_data_matrix_bytes_counts_the_bytes_of_each_element(
     shape: tuple[int, ...], dtype: type[np.generic], expected: int
 ):
-    """A float32 element costs 4 bytes and a uint16 element 2, without overflow for a matrix larger than RAM."""
+    """The size counts 4 bytes per float32 element and 2 per uint16 element, and does not overflow for a huge matrix."""
     # --- act / assert -----------------
     assert data_matrix_bytes(shape, dtype) == expected
 

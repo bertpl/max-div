@@ -11,7 +11,7 @@ def test_a_data_matrix_keeps_its_array_and_its_scale(dtype: type[np.generic], sc
     array = np.zeros((2, 3), dtype=dtype)
 
     # --- act --------------------------
-    data_matrix = DataMatrix(array, np.float32(scale))
+    data_matrix = DataMatrix(array, scale=np.float32(scale))
 
     # --- assert -----------------------
     assert data_matrix.array is array
@@ -34,4 +34,4 @@ def test_a_data_matrix_rejects_an_element_type_and_a_scale_that_do_not_fit(dtype
     """The error names the element type and the scale of the rejected data matrix."""
     # --- act / assert -----------------
     with pytest.raises(ValueError, match=f"got {np.dtype(dtype)} values with a scale of {np.float32(scale)}"):
-        DataMatrix(np.zeros((2, 3), dtype=dtype), np.float32(scale))
+        DataMatrix(np.zeros((2, 3), dtype=dtype), scale=np.float32(scale))

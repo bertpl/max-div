@@ -1,7 +1,7 @@
 """An allocator decides where each data matrix of a solve is placed in memory.
 
 A data matrix holds the array that a distance store reads: a full distance matrix, or the vectors of
-a lazy distance store.  The allocator places that array.  Each data matrix of a solve has a matrix id.
+a lazy distance store.  Each data matrix of a solve has a matrix id.
 
 A `DataMatrixProducer` decides what a data matrix contains; the allocator decides only where it
 lives: in this process, or in a shared-memory segment that worker processes can read.  There is
@@ -88,8 +88,8 @@ class SharedMemoryDataMatrixAllocator(DataMatrixAllocator):
 
     This process creates and owns every segment.
 
-    Place each matrix id at most once: placing an id again creates a second segment and replaces the
-    name of the first in `segment_names`, so a worker can no longer find the first segment.
+    Place each matrix id at most once: placing an id again creates a second segment, whose name replaces
+    the name of the first segment in `segment_names`, so a worker can no longer find the first segment.
 
     Closing the allocator destroys every segment that it created, which invalidates every distance
     store that reads one of them, in this process and in every worker process that attached.  Close
