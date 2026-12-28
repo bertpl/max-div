@@ -210,7 +210,7 @@ class MaxDivProblem(ABC):
         Args:
             vectors: 2D numpy array of shape ``(n, d)`` with at least 3 rows.
                 Converted to ``float32`` and C-contiguous layout automatically if needed.
-                All values must be finite, also after the conversion to ``float32``.
+                All values must be finite and must not be too large for ``float32``.
             k: Number of items to select (must satisfy ``2 <= k <= n``).
             distance_metric: Distance metric for pairwise distances.
             diversity_metric: Diversity metric to maximize; a `HybridDiversityMetric` term over its own
@@ -285,14 +285,13 @@ class VectorMaxDivProblem(MaxDivProblem):
             raise ValueError("Vectors must have at least 1 dimension.")
         # every distance function expects float32 C-contiguous vectors
         with np.errstate(over="ignore"):  # a value too large for float32 becomes inf, which the check below rejects
-            converted = np.ascontiguousarray(vectors, dtype=np.float32)
-        is_finite = np.isfinite(converted)
+            converted_vectors = np.ascontiguousarray(vectors, dtype=np.float32)
+        is_finite = np.isfinite(converted_vectors)
         if not is_finite.all():
             row, column = np.argwhere(~is_finite)[0]
-            raise ValueError(
-                f"Vectors must all be finite (no NaN or inf) as float32; found {converted[row, column]} in row {row}."
-            )
-        object.__setattr__(self, "vectors", converted)  # the dataclass is frozen
+            value = converted_vectors[row, column]
+            raise ValueError(f"Vectors must all be finite (no NaN or inf) as float32; found {value} in row {row}.")
+        object.__setattr__(self, "vectors", converted_vectors)  # the dataclass is frozen
 
     def _validate_metrics(self) -> None:
         """Validate every distance metric against the vectors and `k`.
