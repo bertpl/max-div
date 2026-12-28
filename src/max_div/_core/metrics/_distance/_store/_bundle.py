@@ -12,9 +12,11 @@ from typing import NamedTuple
 
 import numba
 import numpy as np
+from numba.core.typing import Signature
 from numpy.typing import NDArray
 
 from max_div._core.metrics._distance._build import compute_full_matrix, expand_condensed
+from max_div._core.metrics._distance._data_matrix import DataMatrix
 from max_div._core.metrics._distance._metric import (
     NO_FLOAT_PARAM,
     DistanceMetric,
@@ -35,7 +37,7 @@ _EMPTY_2D = np.empty((0, 0), dtype=np.float32)
 _EMPTY_2D.flags.writeable = False
 
 
-def _readonly(array: NDArray[np.float32]) -> NDArray[np.float32]:
+def _readonly(array: NDArray) -> NDArray:
     """Return a view of `array` that cannot be written through, sharing its memory."""
     view = array.view()
     view.flags.writeable = False
@@ -43,10 +45,10 @@ def _readonly(array: NDArray[np.float32]) -> NDArray[np.float32]:
 
 
 class DistanceStore(NamedTuple):
-    """Read-only pairwise-distance storage for n items, passable into njit kernels.
+    """A DistanceStore holds the pairwise distances of n items read-only, and can be passed into compiled functions.
 
     Which field holds the distances is determined by `kind`; unused fields are zero-length
-    arrays.  Instances are immutable by construction — kernels can only read, and copies of
+    arrays.  Instances are immutable by construction — compiled functions can only read, and copies of
     consuming objects can safely share one store.  Create instances via the factory methods,
     one per backend.
 
@@ -56,10 +58,16 @@ class DistanceStore(NamedTuple):
 
     kind: np.int32
     n: np.int32
-    matrix: NDArray[np.float32]  # (n, n) full distance matrix (exactly symmetric), KIND_FULL_MATRIX
     preprocessed_vectors: NDArray[np.float32]  # (n, d) the vectors as preprocessed for the metric, KIND_LAZY
     metric_kind: np.int32  # pairwise distance function selector, KIND_LAZY only
     metric_float_param: np.float64  # `DistanceMetric.float_param`, KIND_LAZY only
+    matrix_scale: np.float32  # `DataMatrix.scale` of `matrix`, KIND_FULL_MATRIX only
+    # (n, n) full distance matrix (exactly symmetric), KIND_FULL_MATRIX; read an element with `to_float32_distance`.
+    #
+    # `matrix` must stay the last field.  numba 0.60 caches the type of an argument under a key that names the fields in
+    # order, and loses the first 40 bytes of a longer key.  With `matrix` among those, 2 stores that differ only in its
+    # element type get the same key, and numba rejects the second one.
+    matrix: NDArray[np.float32] | NDArray[np.uint16]
 
     # --------------------------------------------------------------------------
     #  Factory methods
@@ -83,6 +91,7 @@ class DistanceStore(NamedTuple):
             kind=KIND_LAZY,
             n=np.int32(preprocessed_vectors.shape[0]),
             matrix=_EMPTY_2D,
+            matrix_scale=np.float32(1.0),
             preprocessed_vectors=_readonly(preprocessed_vectors),
             metric_kind=metric_kind,
             metric_float_param=metric_float_param,
@@ -94,21 +103,19 @@ class DistanceStore(NamedTuple):
         return cls.lazy(metric.preprocess(vectors), metric)
 
     @classmethod
-    def full_matrix(cls, matrix: NDArray[np.float32]) -> "DistanceStore":
-        """Return a DistanceStore reading from a full (n, n) distance matrix.
+    def full_matrix(cls, data_matrix: DataMatrix) -> "DistanceStore":
+        """Return a DistanceStore reading from a full (n, n) distance matrix, with 32 or 16 bits per distance.
 
-        The matrix must be float32, C-contiguous, and exactly symmetric with a zero diagonal —
-        kernels read whichever of (i, j)/(j, i) suits their access pattern, so the two halves must
-        be bit-equal.  Construction paths that cannot guarantee this by construction must repair
-        or validate before wrapping.
-
-        Args:
-            matrix: ((n, n) ndarray) full pairwise-distance matrix.
+        The array must be C-contiguous, and exactly symmetric with a zero diagonal — compiled functions
+        read whichever of (i, j)/(j, i) suits their access pattern, so the 2 halves must be bit-equal.
+        A caller that cannot guarantee this symmetry must repair or validate the matrix before it calls
+        this method.
         """
         return cls(
             kind=KIND_FULL_MATRIX,
-            n=np.int32(matrix.shape[0]),
-            matrix=_readonly(matrix),
+            n=np.int32(data_matrix.array.shape[0]),
+            matrix=_readonly(data_matrix.array),
+            matrix_scale=data_matrix.scale,
             preprocessed_vectors=_EMPTY_2D,
             metric_kind=np.int32(0),
             metric_float_param=np.float64(NO_FLOAT_PARAM),
@@ -125,7 +132,7 @@ class DistanceStore(NamedTuple):
             vectors: (n x d ndarray) the user's vectors, in the form `validate_vector_array_layout` accepts.
             metric: (DistanceMetric) the distance metric to use.
         """
-        return cls.full_matrix(compute_full_matrix(vectors, metric))
+        return cls.full_matrix(DataMatrix(compute_full_matrix(vectors, metric), scale=np.float32(1.0)))
 
     @classmethod
     def full_matrix_from_condensed(cls, condensed: NDArray[np.float32], n: int) -> "DistanceStore":
@@ -138,14 +145,35 @@ class DistanceStore(NamedTuple):
             condensed: ((n*(n-1))//2 ndarray) condensed pairwise distances, float32 C-contiguous.
             n: (int) number of items.
         """
-        return cls.full_matrix(expand_condensed(condensed, n))
+        return cls.full_matrix(DataMatrix(expand_condensed(condensed, n), scale=np.float32(1.0)))
 
 
-# The numba type of every DistanceStore instance (all stores share it: field dtypes are fixed and
-# selectors are runtime values).  Signature strings cannot spell a namedtuple type, so kernels
-# taking a store use signature *objects* built from this constant.
+# A DistanceStore has 1 of 2 numba types: one for a store over a 16-bit full matrix, and one for every other store.
+# They differ only in the element type of `matrix`.
 #
-# Its arrays are typed read-only so that stores reading shared memory type-check: numba converts a
+# Signature strings cannot spell a namedtuple type, so functions taking a store use signature *objects* built from these
+# constants.
+#
+# Their arrays are typed read-only so that stores reading shared memory type-check: numba converts a
 # writable array to a read-only parameter but never the reverse, so a writable type here would
-# reject them, which would force the views into a segment several processes read to be writable.
-DISTANCE_STORE_TYPE = numba.typeof(DistanceStore.full_matrix(_EMPTY_2D))
+# reject them, which would force the views into a segment that several processes read to be writable.
+DISTANCE_STORE_TYPE = numba.typeof(DistanceStore.full_matrix(DataMatrix(_EMPTY_2D, scale=np.float32(1.0))))
+DISTANCE_STORE_TYPE_16BIT = numba.typeof(
+    DistanceStore.full_matrix(DataMatrix(np.empty((0, 0), dtype=np.uint16), scale=np.float32(1.0)))
+)
+
+
+# ==================================================================================================
+#  Helpers
+# ==================================================================================================
+def signatures_per_element_type(signature: Signature) -> list[Signature]:
+    """Return the signatures of a function that reads a full matrix: one for 32-bit and one for 16-bit elements.
+
+    numba compiles the function once per signature, so its loops hold no test of the element type.
+
+    Args:
+        signature: the signature for 32-bit elements, which takes a `DISTANCE_STORE_TYPE`; the returned signature for
+            16-bit elements takes a `DISTANCE_STORE_TYPE_16BIT` in the same position.
+    """
+    args_16bit = tuple(DISTANCE_STORE_TYPE_16BIT if arg == DISTANCE_STORE_TYPE else arg for arg in signature.args)
+    return [signature, signature.replace(args=args_16bit)]

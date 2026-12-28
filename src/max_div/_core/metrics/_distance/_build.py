@@ -1,9 +1,11 @@
 """The build layer writes an (n, n) distance matrix, either from vectors or by expanding a condensed vector.
 
 Each pair is computed once and written to both halves, so the matrix is exactly symmetric by
-construction rather than by a repair pass — kernels read whichever of (i, j)/(j, i) suits their
-access pattern, so the two halves must be bit-equal.  Every fill also zeroes the diagonal it never
-computes, so a fill leaves a complete matrix whatever the buffer held beforehand.
+construction — the functions that read the matrix take whichever of (i, j)/(j, i) suits their access
+pattern, so the 2 halves must be bit-equal.
+
+Every fill also zeroes the diagonal that it never computes, so a fill leaves a complete matrix whatever
+the buffer held beforehand.
 
 Every fill writes into a buffer the caller supplies, and each entry point allocates one only when
 none is given.  That lets a store be built straight into shared memory, with no build-then-copy.

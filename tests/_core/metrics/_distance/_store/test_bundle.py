@@ -3,12 +3,14 @@ import pytest
 from scipy.spatial.distance import pdist, squareform
 
 from max_div._core.metrics._distance import (
+    DataMatrix,
     DistanceMetric,
     DistanceStore,
+    compute_full_matrix_16bit,
     get_distance,
 )
 from max_div._core.metrics._distance._store import KIND_FULL_MATRIX, KIND_LAZY
-from tests._core.metrics._distance.helpers import condensed_distances
+from tests._core.metrics._distance.helpers import all_pair_distances, condensed_distances
 from tests.helpers import as_directly_callable
 
 
@@ -100,13 +102,34 @@ def test_full_matrix_factory_fields():
     matrix = np.zeros((4, 4), dtype=np.float32)
 
     # --- act --------------------------
-    store = DistanceStore.full_matrix(matrix)
+    store = DistanceStore.full_matrix(DataMatrix(matrix, scale=np.float32(1.0)))
 
     # --- assert -----------------------
     assert store.kind == KIND_FULL_MATRIX
     assert store.n == np.int32(4)
     assert np.shares_memory(store.matrix, matrix)  # zero-copy: a read-only view, not a copy
     assert store.preprocessed_vectors.size == 0
+    assert store.matrix_scale == 1
+
+
+def test_full_matrix_factory_keeps_a_16_bit_matrix_and_its_scale():
+    """A store over a uint16 data matrix views its array, and `get_distance` returns the decoded distances."""
+    # --- arrange ----------------------
+    # each distance is a whole number below 4,096, which the 16-bit format holds exactly
+    vectors = np.array([[0], [3], [1000], [4000]], dtype=np.float32)
+    metric = DistanceMetric.l1_manhattan()
+    data_matrix = compute_full_matrix_16bit(vectors, metric)
+
+    # --- act --------------------------
+    store = DistanceStore.full_matrix(data_matrix)
+
+    # --- assert -----------------------
+    assert store.kind == KIND_FULL_MATRIX
+    assert store.matrix.dtype == np.uint16
+    assert np.shares_memory(store.matrix, data_matrix.array)
+    assert not store.matrix.flags.writeable
+    assert store.matrix_scale == data_matrix.scale
+    assert all_pair_distances(store) == all_pair_distances(DistanceStore.full_matrix_from_vectors(vectors, metric))
 
 
 def test_full_matrix_construction_exactly_symmetric(metric: DistanceMetric):

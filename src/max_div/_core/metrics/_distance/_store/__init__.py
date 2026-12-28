@@ -9,6 +9,7 @@ from ._bundle import (
     KIND_FULL_MATRIX,
     KIND_LAZY,
     DistanceStore,
+    signatures_per_element_type,
 )
 from ._reads import (
     get_distance,
@@ -24,4 +25,5 @@ __all__ = [
     "get_distance",
     "get_distance_full_matrix",
     "get_distance_lazy",
+    "signatures_per_element_type",
 ]

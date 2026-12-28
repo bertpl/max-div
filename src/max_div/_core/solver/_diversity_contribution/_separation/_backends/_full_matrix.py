@@ -13,7 +13,12 @@ import numba
 import numpy as np
 
 from max_div._core.jit import lazy_njit
-from max_div._core.metrics._distance import DISTANCE_STORE_TYPE, DistanceStore, get_distance_full_matrix
+from max_div._core.metrics._distance import (
+    DISTANCE_STORE_TYPE,
+    DistanceStore,
+    get_distance_full_matrix,
+    signatures_per_element_type,
+)
 
 from ._signatures import (
     ADD_MANY_SIGNATURE,
@@ -25,7 +30,7 @@ if TYPE_CHECKING:
     from numpy.typing import NDArray
 
 
-@lazy_njit(ADD_SIGNATURE, cache=True)
+@lazy_njit(signatures_per_element_type(ADD_SIGNATURE), cache=True)
 def add(sep: NDArray[np.float32], store: DistanceStore, i_added: np.int32) -> None:
     """Update separation of each item wrt selection after adding i_added."""
     for j in range(i_added):
@@ -34,7 +39,7 @@ def add(sep: NDArray[np.float32], store: DistanceStore, i_added: np.int32) -> No
         sep[j] = min(sep[j], get_distance_full_matrix(store, i_added, j))
 
 
-@lazy_njit(ADD_MANY_SIGNATURE, parallel=True, cache=True)
+@lazy_njit(signatures_per_element_type(ADD_MANY_SIGNATURE), parallel=True, cache=True)
 def add_many(sep: NDArray[np.float32], store: DistanceStore, i_added_many: NDArray[np.int32], parallel: bool) -> None:
     """Update separation of each item wrt selection after adding all of i_added_many, in one fused pass.
 
@@ -60,7 +65,10 @@ def add_many(sep: NDArray[np.float32], store: DistanceStore, i_added_many: NDArr
 
 
 @lazy_njit(
-    numba.float32(DISTANCE_STORE_TYPE, numba.int64, numba.int32[::1]), inline="always", is_inline_only=True, cache=True
+    signatures_per_element_type(numba.float32(DISTANCE_STORE_TYPE, numba.int64, numba.int32[::1])),
+    inline="always",
+    is_inline_only=True,
+    cache=True,
 )
 def _nearest_selected(store: DistanceStore, j: int | np.integer, selection: NDArray[np.int32]) -> np.float32:
     """Return the distance from item j to its nearest neighbor within `selection`, or +inf."""
@@ -71,7 +79,7 @@ def _nearest_selected(store: DistanceStore, j: int | np.integer, selection: NDAr
     return nearest
 
 
-@lazy_njit(REMOVE_SIGNATURE, cache=True)
+@lazy_njit(signatures_per_element_type(REMOVE_SIGNATURE), cache=True)
 def remove(
     sep: NDArray[np.float32],
     store: DistanceStore,

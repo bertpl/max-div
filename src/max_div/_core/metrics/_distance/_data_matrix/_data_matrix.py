@@ -17,8 +17,8 @@ class DataMatrix:
     element represents.  The element type of the array says how an element represents that number:
 
     - **float32:** the element is the actual value itself, so the scale is always 1.
-    - **uint16:** the element holds the bits of a floating-point number with 5 exponent bits, 11 fraction bits
-      and no sign bit; the exponent bias is 15, as in float16.  The scale can be any positive, finite number.
+    - **uint16:** the element holds the bits of a floating-point number, in the format that `_uint16_distance`
+      defines.  The scale can be any positive, finite number.
 
     Raises:
         ValueError: If the array has another element type, or a scale that its element type does not allow.

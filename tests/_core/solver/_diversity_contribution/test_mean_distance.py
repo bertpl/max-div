@@ -4,14 +4,14 @@ from numpy import random
 from scipy.spatial.distance import squareform
 
 from max_div._core.metrics import DistanceMetric
-from max_div._core.metrics._distance import DistanceStore
+from max_div._core.metrics._distance import DataMatrix, DistanceStore
 from max_div._core.solver._diversity_contribution import MeanDistanceTracker
 from max_div._core.solver._diversity_contribution._mean_distance import (
     backend_for,
 )
 from tests._core.metrics._distance.helpers import condensed_distances
 
-from .helpers import selection_args
+from .helpers import selection_args, stores_for
 
 # ==================================================================================================
 #  Fixtures / helpers
@@ -28,7 +28,7 @@ def pdist() -> np.ndarray:
 
 @pytest.fixture
 def tracker(pdist: np.ndarray) -> MeanDistanceTracker:
-    return MeanDistanceTracker(DistanceStore.full_matrix(squareform(pdist)))
+    return MeanDistanceTracker(DistanceStore.full_matrix(DataMatrix(squareform(pdist), scale=np.float32(1.0))))
 
 
 def _brute_force_contribution(pdist: np.ndarray, indices: list[int]) -> np.ndarray:
@@ -162,13 +162,13 @@ def test_update_distance_sums_add_remove():
 
     # --- act / assert -----------------
     for index in [3, 17, 0, 9, 12]:
-        store = DistanceStore.full_matrix(squareform(d))
+        store = DistanceStore.full_matrix(DataMatrix(squareform(d), scale=np.float32(1.0)))
         backend_for(store).add(dist_sums, store, np.int32(index))
         selection.append(index)
         np.testing.assert_allclose(dist_sums, expected_sums(), rtol=1e-6)
 
     for index in [0, 3, 12]:
-        store = DistanceStore.full_matrix(squareform(d))
+        store = DistanceStore.full_matrix(DataMatrix(squareform(d), scale=np.float32(1.0)))
         backend_for(store).remove(dist_sums, store, np.int32(index))
         selection.remove(index)
         np.testing.assert_allclose(dist_sums, expected_sums(), rtol=1e-6)
@@ -184,7 +184,7 @@ def test_update_distance_sums_own_entry_untouched():
     dist_sums = np.zeros(m, dtype=np.float64)
 
     # selection {1}: point 1's own entry stays 0 (no other selected points yet)
-    store = DistanceStore.full_matrix(squareform(d))
+    store = DistanceStore.full_matrix(DataMatrix(squareform(d), scale=np.float32(1.0)))
     backend_for(store).add(dist_sums, store, np.int32(1))
     assert dist_sums[1] == 0.0
 
@@ -202,7 +202,7 @@ def test_update_distance_sums_own_entry_untouched():
 # One backend module per storage layout means the same logic exists once per layout, so a fix
 # applied to only some of them would pass review looking complete.  Driving every backend through the same
 # operations against a brute-force recompute is the guard against that.
-@pytest.mark.parametrize("backend", ["full_matrix", "lazy"])
+@pytest.mark.parametrize("backend", ["full_matrix", "full_matrix_16bit", "lazy"])
 def test_backend_matches_brute_force_over_random_operations(backend: str):
     """Random add/remove sequences must match a brute-force recompute, on every layout."""
 
@@ -210,10 +210,7 @@ def test_backend_matches_brute_force_over_random_operations(backend: str):
     rng = random.default_rng(20260805)
     vectors = rng.random((N, 3)).astype(np.float32)
     condensed = condensed_distances(vectors, DistanceMetric.l2_euclidean())
-    store = {
-        "full_matrix": DistanceStore.full_matrix_from_vectors(vectors, DistanceMetric.l2_euclidean()),
-        "lazy": DistanceStore.lazy(vectors, DistanceMetric.l2_euclidean()),
-    }[backend]
+    store = stores_for(vectors, DistanceMetric.l2_euclidean())[backend]
     tracker = MeanDistanceTracker(store)
     selection: list[int] = []
 
@@ -233,7 +230,7 @@ def test_backend_matches_brute_force_over_random_operations(backend: str):
         np.testing.assert_allclose(
             tracker.contribution_wrt_selection(selected, n_selected),
             _brute_force_contribution(condensed, selection),
-            rtol=1e-5,
+            rtol=2.6e-4 if backend == "full_matrix_16bit" else 1e-5,  # a 16-bit matrix rounds to 0.025%
             err_msg=f"{backend} diverged",
         )
 
@@ -252,17 +249,14 @@ def test_reset_returns_to_empty_selection(tracker: MeanDistanceTracker):
     assert np.all(tracker.contribution_wrt_selection(selected, np.int32(0)) == 0.0)
 
 
-@pytest.mark.parametrize("backend", ["full_matrix", "lazy"])
+@pytest.mark.parametrize("backend", ["full_matrix", "full_matrix_16bit", "lazy"])
 def test_remove_trial_matches_remove_on_the_selected_entries(backend: str):
     """The selected-only subtraction agrees with the full update wherever the score reads."""
     # --- arrange ----------------------
     rng = random.default_rng(20260902)
     vectors = rng.random((N, 3)).astype(np.float32)
     metric = DistanceMetric.l2_euclidean()
-    store = {
-        "full_matrix": DistanceStore.full_matrix_from_vectors(vectors, metric),
-        "lazy": DistanceStore.lazy(vectors, metric),
-    }[backend]
+    store = stores_for(vectors, metric)[backend]
     indices = [1, 4, 7, 12, 18]
     full, trial = MeanDistanceTracker(store), MeanDistanceTracker(store)
     for i in indices:
