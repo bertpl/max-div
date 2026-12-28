@@ -5,9 +5,12 @@ from contextlib import contextmanager
 import numpy as np
 import pytest
 
-from max_div._core.distance_storage.allocation import PublishedDataMatrixRecord, PublishedDataMatrixRecords
 from max_div._core.distance_storage.data_matrix_producer import AdoptingDataMatrixProducer
-from max_div._core.distance_storage.data_matrix_publisher import SharedMemoryDataMatrixPublisher
+from max_div._core.distance_storage.data_matrix_publisher import (
+    PublishedDataMatrixRecord,
+    PublishedDataMatrixRecords,
+    SharedMemoryDataMatrixPublisher,
+)
 from max_div._core.distance_storage.data_matrix_readers import InProcessDataMatrixReader, SharedMemoryDataMatrixReader
 from max_div._core.metrics._distance import (
     DataMatrixReader,
@@ -91,8 +94,8 @@ def test_in_process_reader_returns_each_data_matrix_by_its_id():
 
     # --- assert -----------------------
     assert isinstance(reader, DataMatrixReader)
-    assert reader.array(0) is producers[0].array
-    assert reader.array(1) is producers[1].array
+    assert reader.data_matrix(0).array is producers[0].array
+    assert reader.data_matrix(1).array is producers[1].array
 
 
 def test_in_process_reader_builds_the_stores_of_the_specs():
@@ -158,9 +161,9 @@ def test_leaving_a_shared_memory_reader_leaves_the_segments_usable():
     # --- arrange / act ----------------
     with _published_matrix_records() as published_matrix_records:
         with SharedMemoryDataMatrixReader(published_matrix_records) as first:
-            read_first = np.array(first.array(1))
+            read_first = np.array(first.data_matrix(1).array)
         with SharedMemoryDataMatrixReader(published_matrix_records) as second:
-            read_after = np.array(second.array(1))
+            read_after = np.array(second.data_matrix(1).array)
 
     # --- assert -----------------------
     np.testing.assert_array_equal(read_first, read_after)
@@ -173,7 +176,12 @@ def test_reading_a_missing_segment_raises():
         missing = PublishedDataMatrixRecords(
             {
                 **published_matrix_records.records,
-                7: PublishedDataMatrixRecord(segment_name="max_div_missing_segment", shape=(2, 2)),
+                7: PublishedDataMatrixRecord(
+                    segment_name="max_div_missing_segment",
+                    shape=(2, 2),
+                    dtype=np.dtype(np.float32),
+                    scale=np.float32(1.0),
+                ),
             }
         )
 

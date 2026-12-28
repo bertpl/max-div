@@ -22,6 +22,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from functools import partial
 
+import numpy as np
+
 from max_div._core.metrics import DiversityObjective
 from max_div._core.metrics._distance import (
     DistanceSpec,
@@ -111,7 +113,8 @@ class DistanceStoragePlan:
             n_full_matrices = len(vector_spec_by_index)
         elif storage_type == DistanceStorageType.AUTO and total_memory_bytes is not None:
             budget_bytes = total_memory_bytes * AUTO_MEMORY_FRACTION
-            n_full_matrices = int(budget_bytes // data_matrix_bytes((user_matrix_shape[0], user_matrix_shape[0])))
+            n = user_matrix_shape[0]
+            n_full_matrices = int(budget_bytes // data_matrix_bytes((n, n), np.float32))
         else:
             n_full_matrices = 0
 

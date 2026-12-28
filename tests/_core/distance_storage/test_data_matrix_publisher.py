@@ -1,14 +1,18 @@
+from dataclasses import dataclass
 from multiprocessing.shared_memory import SharedMemory
 
 import numpy as np
 import pytest
 
+from max_div._core.distance_storage.allocation import DataMatrixAllocator
 from max_div._core.distance_storage.data_matrix_producer import (
     AdoptingDataMatrixProducer,
     ComputingDataMatrixProducer,
+    DataMatrixProducer,
 )
 from max_div._core.distance_storage.data_matrix_publisher import SharedMemoryDataMatrixPublisher
 from max_div._core.distance_storage.data_matrix_readers import SharedMemoryDataMatrixReader
+from max_div._core.metrics._distance import DataMatrix
 
 
 def _vectors() -> np.ndarray:
@@ -37,12 +41,55 @@ def test_publisher_publishes_every_data_matrix_under_its_id():
         SharedMemoryDataMatrixPublisher(producers) as published_matrix_records,
         SharedMemoryDataMatrixReader(published_matrix_records) as reader,
     ):
-        read_vectors, read_ones = np.array(reader.array(0)), np.array(reader.array(5))
+        read_vectors, read_ones = np.array(reader.data_matrix(0).array), np.array(reader.data_matrix(5).array)
 
     # --- assert -----------------------
     assert sorted(published_matrix_records.records) == [0, 5]
     np.testing.assert_array_equal(read_vectors, vectors)
     np.testing.assert_array_equal(read_ones, np.ones((2, 2), dtype=np.float32))
+
+
+@dataclass(frozen=True)
+class _Uint16DataMatrixProducer(DataMatrixProducer):
+    """A test producer that places a given uint16 data matrix, whose scale is not 1."""
+
+    data_matrix: DataMatrix
+
+    @property
+    def shape(self) -> tuple[int, ...]:
+        """Return the shape of the given array."""
+        return self.data_matrix.array.shape
+
+    def produce(self, matrix_id: int, allocator: DataMatrixAllocator) -> DataMatrix:
+        """Copy the given array into a buffer of the allocator."""
+        buffer = allocator.allocate(matrix_id, self.shape, np.uint16)
+        buffer[:] = self.data_matrix.array
+        return DataMatrix(buffer, self.data_matrix.scale)
+
+    def bytes_to_allocate(self, is_adopted_array_copied: bool) -> int:
+        """Return the size of the array; the publisher does not ask for it."""
+        return self.data_matrix.array.nbytes
+
+
+def test_a_published_uint16_matrix_keeps_its_element_type_and_its_scale():
+    """A reader over shared memory returns the values, the element type and the scale of a uint16 data matrix."""
+    # --- arrange ----------------------
+    array = np.arange(9, dtype=np.uint16).reshape(3, 3)
+    producers = {2: _Uint16DataMatrixProducer(DataMatrix(array, np.float32(2.0**-16)))}
+
+    # --- act --------------------------
+    with (
+        SharedMemoryDataMatrixPublisher(producers) as published_matrix_records,
+        SharedMemoryDataMatrixReader(published_matrix_records) as reader,
+    ):
+        data_matrix = reader.data_matrix(2)
+        read_array, read_scale = np.array(data_matrix.array), data_matrix.scale
+        del data_matrix  # its array views the segment, which can only be closed once no view is left
+
+    # --- assert -----------------------
+    assert read_array.dtype == np.uint16
+    np.testing.assert_array_equal(read_array, array)
+    assert read_scale == np.float32(2.0**-16)
 
 
 def test_leaving_the_publisher_destroys_the_segments():

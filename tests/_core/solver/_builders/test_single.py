@@ -242,8 +242,8 @@ def test_max_div_solver_builder_end_to_end():
     assert solver._n == vectors.shape[0]
     # the data matrices are produced by solve(), not build(): a full matrix of the expected shape here
     (distance_spec,) = solver._diversity_objectives[0].distinct_distance_specs()
-    data_matrix = solver._data_matrix_reader_provider().array(distance_spec.matrix_id)
-    assert data_matrix.shape == (vectors.shape[0], vectors.shape[0])  # AUTO -> full matrix at this size
+    data_matrix = solver._data_matrix_reader_provider().data_matrix(distance_spec.matrix_id)
+    assert data_matrix.array.shape == (vectors.shape[0], vectors.shape[0])  # AUTO -> full matrix at this size
     assert solver._k == k
     assert len(solver._solver_steps) == 3
     assert solver._solver_steps[0].name() == init_strategy.name

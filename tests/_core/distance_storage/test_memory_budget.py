@@ -1,3 +1,4 @@
+import numpy as np
 import pytest
 
 from max_div._core.distance_storage.memory_budget import (
@@ -9,12 +10,20 @@ GIB = 2**30
 
 
 @pytest.mark.parametrize(
-    "shape, expected", [((1_000, 3), 12_000), ((1_000, 0), 0), ((2_000_000, 2_000_000), 16 * 10**12)]
+    "shape, dtype, expected",
+    [
+        ((1_000, 3), np.float32, 12_000),
+        ((1_000, 0), np.float32, 0),
+        ((2_000_000, 2_000_000), np.float32, 16 * 10**12),
+        ((2_000_000, 2_000_000), np.uint16, 8 * 10**12),
+    ],
 )
-def test_data_matrix_bytes_is_four_per_element(shape: tuple[int, ...], expected: int):
-    """A float32 data matrix costs 4 bytes per element, without overflow for a matrix larger than RAM."""
+def test_data_matrix_bytes_counts_the_bytes_of_each_element(
+    shape: tuple[int, ...], dtype: type[np.generic], expected: int
+):
+    """A float32 element costs 4 bytes and a uint16 element 2, without overflow for a matrix larger than RAM."""
     # --- act / assert -----------------
-    assert data_matrix_bytes(shape) == expected
+    assert data_matrix_bytes(shape, dtype) == expected
 
 
 def test_total_physical_memory_bytes_on_this_platform():

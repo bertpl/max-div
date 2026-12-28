@@ -15,10 +15,21 @@ The segment mechanics, and the lifetime rules that every user of a segment must 
 `max_div._core._utils._shared_memory_segment`.
 """
 
-from collections.abc import Mapping
+from __future__ import annotations
 
-from .allocation import PublishedDataMatrixRecords, SharedMemoryDataMatrixAllocator
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, NamedTuple
+
+import numpy as np
+
+from max_div._core.metrics._distance import DataMatrix
+
+from .allocation import SharedMemoryDataMatrixAllocator
 from .data_matrix_producer import DataMatrixProducer
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+    from multiprocessing.shared_memory import SharedMemory
 
 
 # ==================================================================================================
@@ -44,13 +55,46 @@ class SharedMemoryDataMatrixPublisher:
         If a producer raises, the segments created before it are destroyed and the exception propagates.
         """
         try:
-            # this process reads none of the data matrices; they stay in their segments until the block ends
-            DataMatrixProducer.produce_all(self._producers, self._allocator)
+            data_matrices = DataMatrixProducer.produce_all(self._producers, self._allocator)
+            segment_names = self._allocator.segment_names
+            return PublishedDataMatrixRecords(
+                {
+                    matrix_id: PublishedDataMatrixRecord(
+                        segment_name=segment_names[matrix_id],
+                        shape=data_matrix.array.shape,
+                        dtype=data_matrix.array.dtype,
+                        scale=data_matrix.scale,
+                    )
+                    for matrix_id, data_matrix in data_matrices.items()
+                }
+            )
         except BaseException:
             self._allocator.close()
             raise
-        return self._allocator.published_matrix_records
 
     def __exit__(self, *exc_info: object) -> None:
         """Destroy every segment that this publisher created."""
         self._allocator.close()
+
+
+# ==================================================================================================
+#  Published data matrix records
+# ==================================================================================================
+class PublishedDataMatrixRecord(NamedTuple):
+    """A published data matrix record says which shared-memory segment holds one data matrix, and how to read it."""
+
+    segment_name: str  # the operating-system name of the segment, which is how another process finds it
+    shape: tuple[int, ...]  # the shape of the array in the segment; its first axis is the item count
+    dtype: np.dtype  # the element type of the array in the segment
+    scale: np.float32  # the scale of the data matrix
+
+    def data_matrix_over(self, segment: SharedMemory) -> DataMatrix:
+        """Return the data matrix that the segment's bytes hold, without copying them."""
+        return DataMatrix(np.ndarray(self.shape, dtype=self.dtype, buffer=segment.buf), self.scale)
+
+
+@dataclass(frozen=True)
+class PublishedDataMatrixRecords:
+    """Published data matrix records hold, by matrix id, what another process needs to find a solve's data matrices."""
+
+    records: dict[int, PublishedDataMatrixRecord]

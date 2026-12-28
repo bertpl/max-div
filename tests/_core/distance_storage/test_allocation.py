@@ -1,7 +1,8 @@
 import numpy as np
+import pytest
 
+from max_div._core._utils import attach_shared_memory_segment
 from max_div._core.distance_storage.allocation import InProcessDataMatrixAllocator, SharedMemoryDataMatrixAllocator
-from max_div._core.distance_storage.data_matrix_readers import SharedMemoryDataMatrixReader
 
 
 def _vectors() -> np.ndarray:
@@ -12,14 +13,15 @@ def _vectors() -> np.ndarray:
 # ==================================================================================================
 #  InProcessDataMatrixAllocator
 # ==================================================================================================
-def test_in_process_allocate_returns_a_fresh_writable_buffer():
-    """In this process, a buffer is a plain float32 numpy array that a source can fill."""
+@pytest.mark.parametrize("dtype", [np.float32, np.uint16])
+def test_in_process_allocate_returns_a_fresh_writable_buffer(dtype: type[np.generic]):
+    """In this process, a buffer is a plain numpy array of the requested element type that a producer can fill."""
     # --- act --------------------------
-    buffer = InProcessDataMatrixAllocator().allocate(1, (5, 5))
+    buffer = InProcessDataMatrixAllocator().allocate(1, (5, 5), dtype)
 
     # --- assert -----------------------
     assert buffer.shape == (5, 5)
-    assert buffer.dtype == np.float32
+    assert buffer.dtype == dtype
     assert buffer.flags.writeable
 
 
@@ -35,23 +37,20 @@ def test_in_process_adopt_returns_the_array_itself():
 # ==================================================================================================
 #  SharedMemoryDataMatrixAllocator
 # ==================================================================================================
-def test_shared_allocator_publishes_one_segment_per_matrix_id():
-    """Each data matrix lives in a segment of its own, published under its matrix id with its shape."""
+def test_shared_allocator_creates_one_segment_per_matrix_id():
+    """Each data matrix lives in a segment of its own, whose name the allocator returns by matrix id."""
     # --- arrange ----------------------
     allocator = SharedMemoryDataMatrixAllocator()
 
     # --- act --------------------------
-    allocator.allocate(1, (3, 3))
+    allocator.allocate(1, (3, 3), np.float32)
     allocator.adopt(0, _vectors())
-    published_matrix_records = allocator.published_matrix_records
+    segment_names = allocator.segment_names
     allocator.close()
 
     # --- assert -----------------------
-    assert {matrix_id: matrix.shape for matrix_id, matrix in published_matrix_records.records.items()} == {
-        1: (3, 3),
-        0: (5, 2),
-    }
-    assert published_matrix_records.records[0].segment_name != published_matrix_records.records[1].segment_name
+    assert sorted(segment_names) == [0, 1]
+    assert segment_names[0] != segment_names[1]
 
 
 def test_shared_adopt_copies_the_array_into_its_segment():
@@ -71,16 +70,18 @@ def test_shared_adopt_copies_the_array_into_its_segment():
     np.testing.assert_array_equal(copied, vectors)
 
 
-def test_shared_published_matrix_reads_back_what_was_written():
-    """Another reader that attaches to a published segment reads the bytes that were written into it."""
+@pytest.mark.parametrize("dtype", [np.float32, np.uint16])
+def test_shared_segment_reads_back_what_was_written(dtype: type[np.generic]):
+    """Attaching to a segment by its name reads the bytes that were written into the allocated buffer."""
     # --- arrange ----------------------
     allocator = SharedMemoryDataMatrixAllocator()
-    matrix = np.arange(9, dtype=np.float32).reshape(3, 3)
-    allocator.allocate(4, (3, 3))[:] = matrix
+    matrix = np.arange(9, dtype=dtype).reshape(3, 3)
+    allocator.allocate(4, (3, 3), dtype)[:] = matrix
 
     # --- act --------------------------
-    with SharedMemoryDataMatrixReader(allocator.published_matrix_records) as reader:
-        seen = np.array(reader.array(4))
+    segment = attach_shared_memory_segment(allocator.segment_names[4])
+    seen = np.array(np.ndarray((3, 3), dtype=dtype, buffer=segment.buf))
+    segment.close()
     allocator.close()
 
     # --- assert -----------------------
@@ -93,24 +94,24 @@ def test_shared_degenerate_shape_still_gets_a_segment():
     allocator = SharedMemoryDataMatrixAllocator()
 
     # --- act --------------------------
-    buffer = allocator.allocate(1, (0, 0))
-    published_matrix_records = allocator.published_matrix_records
+    buffer = allocator.allocate(1, (0, 0), np.float32)
+    segment_names = allocator.segment_names
     allocator.close()
 
     # --- assert -----------------------
-    assert buffer.size == 0
-    assert published_matrix_records.records[1].shape == (0, 0)
+    assert buffer.shape == (0, 0)
+    assert list(segment_names) == [1]
 
 
 def test_shared_close_forgets_its_segments():
-    """A second close is harmless, and the published records stay available."""
+    """A second close is harmless, and the segment names stay available."""
     # --- arrange ----------------------
     allocator = SharedMemoryDataMatrixAllocator()
-    allocator.allocate(1, (2, 2))
+    allocator.allocate(1, (2, 2), np.float32)
 
     # --- act --------------------------
     allocator.close()
     allocator.close()
 
     # --- assert -----------------------
-    assert list(allocator.published_matrix_records.records) == [1]
+    assert list(allocator.segment_names) == [1]
