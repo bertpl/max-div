@@ -9,7 +9,8 @@
   distance store reads, together with its scale: the factor that converts the array's values to the actual distances
   or coordinates.
 - `storage_plan` decides, before a solve starts, how each distance of a solve is stored and which data
-  matrices its distance stores read, and refuses a solve whose data matrices cannot fit in memory.
+  matrices its distance stores read.  It refuses a solve whose data matrices cannot fit in memory, and warns
+  about full matrices that take most of it.
 - `allocation` decides where the array of each data matrix is placed in memory.
 - `data_matrix_readers` returns a solve's data matrices by matrix id, in a single solve or in a worker of a
   parallel solve.

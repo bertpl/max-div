@@ -806,7 +806,7 @@ def test_a_solve_over_16_bit_distances_selects_the_same_items_when_the_format_ho
 
 
 def test_a_parallel_solve_reads_16_bit_distances_from_shared_memory():
-    """Each distance of a hybrid metric gets a 16-bit matrix, and the workers score a selection by its distances."""
+    """The score of a hybrid metric, solved from 16-bit matrices, matches the score computed from the vectors."""
     # --- arrange ----------------------
     vectors = np.random.default_rng(12).random((60, 3)).astype(np.float32)
     hybrid = HybridDiversityMetric.geomean_of(

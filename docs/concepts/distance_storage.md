@@ -22,9 +22,8 @@ solver = (
   become feasible. Available only when the problem is built from vectors; selecting `LAZY` for a
   problem built via `from_distances` makes `build()` raise a `ValueError`.
     - A [custom distance function](glossary.md#custom-distance-function) works with `LAZY` too, so a distance that max-div does not implement does not need a full matrix.
-- **`FULL_MATRIX_16BIT`** — a full `n x n` matrix with 16 bits per distance, which takes half the memory of
-  `FULL_MATRIX`, and rounds each distance by at most 0.025%. `AUTO` never picks it.
-- **`AUTO`** (default) — picks a storage type per distance:
+- **`FULL_MATRIX_16BIT`** — a full `n x n` matrix with 16 bits per distance, which takes half the memory of `FULL_MATRIX`, and rounds each distance by at most 0.025%.
+- **`AUTO`** (default) — picks `FULL_MATRIX` or `LAZY` per distance:
     - **Vector problems:** a full matrix for every distance when all the full matrices together fit in half of the total RAM, since reading a distance from a full matrix is faster than computing it under any metric.
         - **When the matrices do not all fit,** the distances that are most expensive to compute get the full matrices and the rest are lazy; an `along_axis` distance is the cheapest to compute, so it is the first to stay lazy.
     - **Problems built via `from_distances`:** always the full matrix.
@@ -39,7 +38,7 @@ solver = (
 | Rounding error per distance | none | up to 0.025% | none |
 | Before the search starts | computes every distance | computes every distance twice | nothing |
 | During the search | fast | fast | slower, most for metrics that are expensive to compute |
-| Chosen by `AUTO` | when it fits in half of the RAM | never | otherwise |
+| Chosen by `AUTO` | when it fits in half of the RAM | never | when a full matrix does not fit in half of the RAM |
 
 A full matrix holds each pair of items twice, so 8 bytes per pair are 4 bytes per matrix element. The rounding error is relative to the 32-bit distance.
 
@@ -54,7 +53,7 @@ solver = (
 )
 ```
 
-- **Very small distances keep fewer digits.** The error of 0.025% holds for distances down to about a billionth of the largest one. For `l2s_euclidean_squared()`, that is the squared distance, so it holds for items down to about 1/32,000 of the largest distance apart.
+- **Very small distances keep fewer digits.** The error of 0.025% holds for distances down to about a billionth of the largest one. For `l2s_euclidean_squared()`, those distances are squared, so the error of 0.025% holds for 2 items whose Euclidean distance is at least about 1/32,000 of the largest one.
 - **Only a distance of 0 is stored as 0.** A distance that is too small for the format is stored as the smallest value above 0, so different items never look like duplicates.
 - **Invalid distances raise an error.** `solve()` raises a `ValueError` when the metric gives an infinite, NaN or negative distance, because a 16-bit matrix cannot hold one.
 
@@ -72,8 +71,8 @@ For a problem built via `from_distances`, 16-bit storage is available whenever m
 
 `build()` compares the memory for the distances with the total RAM of the machine:
 
-- **80% of the RAM or more in full matrices:** `build()` issues a `DistanceStorageWarning`. The solve still runs, but it can become much slower if the operating system runs short of memory.
-- **More than the RAM:** `build()` raises a `ValueError`.
+- **The full matrices take 80% of the RAM or more:** `build()` issues a `DistanceStorageWarning`. The solve still runs, but it can become much slower if the operating system runs short of memory.
+- **The distances take more than the RAM:** `build()` raises a `ValueError`.
 
 Both messages name the storage types that need less memory. The check does not count what other programs or your own arrays take. Import `DistanceStorageWarning` from `max_div.solver` to filter the warning.
 

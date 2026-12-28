@@ -101,7 +101,7 @@ PARALLEL_PROBLEM = "U1"
 PARALLEL_PRESET = SolverPreset.SMART
 PARALLEL_SEED = 42
 
-# 1 case solves from a 16-bit distance matrix, because the reads of its elements are compiled separately
+# One case solves from a 16-bit distance matrix, because numba compiles separate code for reading its elements
 CASE_16BIT = ("U1", SolverPreset.SMART, 42)
 
 # with JIT compilation on, the test runs only on request (see the module docstring)
@@ -158,7 +158,7 @@ def _distances_from(vectors: NDArray[np.float32], metric: DistanceMetric) -> NDA
     return np.ascontiguousarray(matrix)
 
 
-def _problem(problem_name: str, is_condensed: bool = False) -> MaxDivProblem:
+def _problem(problem_name: str, *, is_condensed: bool = False) -> MaxDivProblem:
     """Return the benchmark problem on bit-identical inputs: quantized vectors and a numpy-built distance matrix.
 
     With `is_condensed`, the problem gets the distances as a condensed vector, not as a square matrix.
@@ -178,8 +178,10 @@ def _problem(problem_name: str, is_condensed: bool = False) -> MaxDivProblem:
     # grid absorbs that, so the solver runs on bit-identical inputs on every machine
     vectors = np.round(generated.vectors, 2).astype(np.float32)
     distances = _distances_from(vectors, generated.distance_metric)
+    if is_condensed:
+        distances = squareform(distances)
     return MaxDivProblem.from_distances(
-        distances=squareform(distances) if is_condensed else distances,
+        distances=distances,
         k=generated.k,
         diversity_metric=generated.diversity_metric,
         constraints=constraints,
@@ -198,7 +200,7 @@ def _solve(problem_name: str, preset: SolverPreset, seed: int) -> MaxDivSolution
 
 
 def _solve_16bit() -> MaxDivSolution:
-    """Solve the case of `CASE_16BIT`; the distances are condensed, because 16-bit storage refuses a square matrix."""
+    """Solve `CASE_16BIT` from condensed distances, because a single solve of a square matrix has no 16-bit storage."""
     problem_name, preset, seed = CASE_16BIT
     solver = (
         MaxDivSolverBuilder(_problem(problem_name, is_condensed=True))
@@ -259,11 +261,6 @@ def _case_key(problem_name: str, preset: SolverPreset, seed: int) -> str:
 def _parallel_case_key(grouping_name: str) -> str:
     """Return the expected-data key of the parallel case of the given grouping."""
     return f"parallel|{grouping_name}|{_case_key(PARALLEL_PROBLEM, PARALLEL_PRESET, PARALLEL_SEED)}"
-
-
-def _16bit_case_key() -> str:
-    """Return the expected-data key of the case that solves from a 16-bit distance matrix."""
-    return f"16bit|{_case_key(*CASE_16BIT)}"
 
 
 # ==================================================================================================
@@ -328,7 +325,7 @@ def test_golden_master_parallel(grouping_name: str, expected_data: dict[str, Any
 def test_golden_master_16bit(expected_data: dict[str, Any]):
     """A seeded solve from a 16-bit distance matrix reproduces the expected data of the current JIT setting."""
     # --- arrange ----------------------
-    expected = expected_data["cases"][_16bit_case_key()]
+    expected = expected_data["cases"][f"16bit|{_case_key(*CASE_16BIT)}"]
 
     # --- act --------------------------
     solution = _solve_16bit()
@@ -353,7 +350,7 @@ def regenerate_for_current_jit_setting() -> None:
         records[_parallel_case_key(grouping_name)] = _convert_parallel_solution_to_record(
             _solve_parallel(grouping_name)
         )
-    records[_16bit_case_key()] = _convert_solution_to_record(_solve_16bit())
+    records[f"16bit|{_case_key(*CASE_16BIT)}"] = _convert_solution_to_record(_solve_16bit())
     data_file = _data_file(_is_numba_jit_enabled())
     data = {"fingerprint": _runtime_fingerprint(), "cases": records}
     data_file.write_text(json.dumps(data, indent=1) + "\n")

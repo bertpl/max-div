@@ -91,10 +91,12 @@ class DistanceStoragePlan:
     ) -> list[DistanceStorageType]:
         """Return the storage type of each declared spec, choosing full matrix or lazy for each vector spec under AUTO.
 
-        An explicit choice applies to every vector spec, and an explicit 16-bit full matrix to every spec.
+        An explicit choice applies to every vector spec.
 
-        Otherwise, a full-matrix spec reads distances that exist already, so it is always stored as a
-        32-bit full matrix.  The distances of a vector spec are computed from the vectors and never seen by the
+        A full-matrix spec reads distances that exist already, so it is stored as a 32-bit full matrix,
+        unless the user explicitly chose the 16-bit storage type, which applies to every spec.
+
+        The distances of a vector spec are computed from the vectors and never seen by the
         user, so under AUTO:
 
         - as many vector specs as fit in `AUTO_MEMORY_FRACTION` of the total RAM get a full matrix,
@@ -145,7 +147,7 @@ class DistanceStoragePlan:
         ]
 
     @staticmethod
-    def _producer_of_16bit_matrix(
+    def _build_producer_of_16bit_user_distances(
         user_data_matrix_producer: DataMatrixProducer, are_adopted_arrays_copied: bool
     ) -> DataMatrixProducer:
         """Return the producer of a 16-bit copy of the distances that the user supplied.
@@ -170,18 +172,21 @@ class DistanceStoragePlan:
             )
         else:
             raise TypeError(
-                "A 16-bit matrix is converted from distances that the user supplied; these come from "
+                "16-bit storage can only convert distances that the user supplied; got a matrix from "
                 f"{user_data_matrix_producer!r}."
             )
         return Computing16BitDataMatrixProducer(user_data_matrix_producer.shape, lambda buffer: convert(out=buffer))
 
     @staticmethod
-    def _check_physical_memory(
+    def _check_fits_physical_memory(
         bytes_by_storage_type: Mapping[DistanceStorageType, int],
         total_memory_bytes: int | None,
         is_lazy_available: bool,
     ) -> None:
-        """Raise when a solve's data matrices cannot fit in physical RAM, and warn when its full matrices barely fit.
+        """Raise when a solve's data matrices cannot fit in physical RAM, and warn when they take most of it.
+
+        The warning appears when the solve allocates full matrices, and its data matrices together take at
+        least `WARNING_MEMORY_FRACTION` of the RAM.
 
         Both messages name the storage types that need less memory: 16-bit full matrices in place of 32-bit
         ones, where that is enough to fit, and lazy storage for a problem with vectors.
@@ -201,7 +206,7 @@ class DistanceStoragePlan:
         bytes_needed = sum(bytes_by_storage_type.values())
         bytes_of_32bit_matrices = bytes_by_storage_type.get(DistanceStorageType.FULL_MATRIX, 0)
         bytes_of_16bit_matrices = bytes_by_storage_type.get(DistanceStorageType.FULL_MATRIX_16BIT, 0)
-        has_full_matrices = bytes_of_32bit_matrices + bytes_of_16bit_matrices > 0
+        is_full_matrix_allocated = bytes_of_32bit_matrices + bytes_of_16bit_matrices > 0
 
         # --- storage types with less memory -----
         alternatives = []
@@ -213,13 +218,15 @@ class DistanceStoragePlan:
 
         # --- error or warning -------------------
         if bytes_needed > total_memory_bytes:
-            *first_options, last_option = ["a smaller problem", *alternatives]
-            options = f"{', '.join(first_options)} or {last_option}" if first_options else last_option
+            if alternatives:
+                options = f"{', '.join(['a smaller problem', *alternatives[:-1]])} or {alternatives[-1]}"
+            else:
+                options = "a smaller problem"
             raise ValueError(
                 f"Distance storage needs ~{bytes_needed / 2**30:.1f} GiB, but this machine "
                 f"has {total_memory_bytes / 2**30:.1f} GiB of physical memory; choose {options}."
             )
-        elif has_full_matrices and bytes_needed >= total_memory_bytes * WARNING_MEMORY_FRACTION:
+        elif is_full_matrix_allocated and bytes_needed >= total_memory_bytes * WARNING_MEMORY_FRACTION:
             message = (
                 f"The distance matrices take ~{bytes_needed / 2**30:.1f} GiB, "
                 f"{bytes_needed / total_memory_bytes:.0%} of this machine's {total_memory_bytes / 2**30:.1f} GiB of "
@@ -259,7 +266,8 @@ class DistanceStoragePlan:
         - any other lazy vector spec reads the user's vectors as they are.
 
         Last, the plan drops every data matrix that no resolved spec reads, checks that the remaining
-        data matrices fit in physical memory, and warns when they barely do.
+        data matrices fit in physical memory, and warns when a solve with full matrices needs at least
+        `WARNING_MEMORY_FRACTION` of that memory.
 
         Args:
             declared_objectives: the primary objective first, then the tie-breakers, as the problem
@@ -275,9 +283,14 @@ class DistanceStoragePlan:
                 then counts those copies.
 
         Raises:
-            ValueError: For the LAZY storage type when no objective reads a vector distance spec (a
-                distance-input problem), for the 16-bit storage type when the solve would read the user's own
-                distance matrix without copying it, or when the data matrices cannot fit in physical memory at all.
+            ValueError: In 3 cases:
+
+                - the storage type is LAZY, and no objective reads a vector distance spec (a distance-input
+                  problem);
+                - the storage type is 16-bit, and the solve would read the user's own distance matrix without
+                  copying it;
+                - the data matrices cannot fit in physical memory at all.
+
             TypeError: If the data matrix of a vector distance spec does not come from an
                 `AdoptingDataMatrixProducer`, which holds the vectors that the plan computes the derived
                 data matrices from.
@@ -328,7 +341,7 @@ class DistanceStoragePlan:
                     resolved_spec_by_declared_spec[spec] = replace(spec, is_matrix_preprocessed=True)
             elif spec_storage_type == DistanceStorageType.FULL_MATRIX_16BIT:
                 matrix_id = next(derived_matrix_ids)
-                producers[matrix_id] = cls._producer_of_16bit_matrix(
+                producers[matrix_id] = cls._build_producer_of_16bit_user_distances(
                     producers[spec.matrix_id], are_adopted_arrays_copied
                 )
                 resolved_spec_by_declared_spec[spec] = replace(spec, matrix_id=matrix_id)
@@ -352,7 +365,7 @@ class DistanceStoragePlan:
         for matrix_id, producer in data_matrix_producers.items():
             n_bytes = producer.bytes_to_allocate(are_adopted_arrays_copied)
             bytes_by_storage_type[storage_type_by_matrix_id[matrix_id]] += n_bytes
-        cls._check_physical_memory(
+        cls._check_fits_physical_memory(
             bytes_by_storage_type,
             total_memory_bytes,
             is_lazy_available=any(isinstance(spec, VectorDistanceSpec) for spec in declared_specs),

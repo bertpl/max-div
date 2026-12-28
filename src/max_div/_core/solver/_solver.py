@@ -113,6 +113,10 @@ class MaxDivSolver:
 
         Returns:
             A MaxDivSolution object representing the solution found.
+
+        Raises:
+            ValueError: If the storage type is FULL_MATRIX_16BIT and the distance metric gives an infinite, NaN or
+                negative distance, which a 16-bit matrix cannot hold.
         """
         # --- Init -------------------------------
         solve_timeline = SolveTimeline()  # created before any setup, so the solve-wide axis also counts the setup below

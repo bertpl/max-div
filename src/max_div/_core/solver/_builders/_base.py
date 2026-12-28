@@ -211,9 +211,8 @@ class SolverBuilderBase:
                 the user's vectors, as a parallel solve does into shared memory.
 
         Raises:
-            ValueError: For the LAZY storage type on a distance-input problem, for the 16-bit storage type
-                when the solve would read the user's own distance matrix, or when the data matrices cannot
-                fit in physical memory at all.
+            ValueError: If `DistanceStoragePlan.decide` rejects the storage type for this problem, or finds
+                that the data matrices do not fit in physical memory.
         """
         return DistanceStoragePlan.decide(
             self._determine_diversity_objectives(),

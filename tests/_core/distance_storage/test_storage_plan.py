@@ -43,6 +43,10 @@ GIB = 2**30
 L2 = DistanceMetric.l2_euclidean()
 L1 = DistanceMetric.l1_manhattan()
 COSINE = DistanceMetric.cosine()
+# every storage type that a distance store can have
+CONCRETE_STORAGE_TYPES = [
+    storage_type for storage_type in DistanceStorageType if storage_type != DistanceStorageType.AUTO
+]
 
 
 def _vectors(n: int = 10, d: int = 3) -> np.ndarray:
@@ -262,7 +266,6 @@ def test_lazy_on_distance_problem_raises():
             ],
             [0, 1],
         ),
-        # an explicit 16-bit choice gives every distance a full matrix of its own
         (
             [L2, L1],
             DistanceStorageType.FULL_MATRIX_16BIT,
@@ -395,7 +398,7 @@ def test_too_little_memory_raises_and_names_the_storage_types_that_would_fit(
 
     # --- act --------------------------
     with pytest.raises(ValueError) as exc_info:
-        DistanceStoragePlan._check_physical_memory(bytes_by_storage_type, 64 * GIB, is_lazy_available)
+        DistanceStoragePlan._check_fits_physical_memory(bytes_by_storage_type, 64 * GIB, is_lazy_available)
 
     # --- assert -----------------------
     assert str(exc_info.value) == (
@@ -426,13 +429,15 @@ def test_a_full_matrix_that_barely_fits_warns_and_names_the_alternatives(
     storage_type: DistanceStorageType, is_lazy_available: bool, expected_alternatives: str
 ):
     """The warning states the size of the matrices, and names only storage types that need less memory."""
-    # --- act / assert -----------------
+    # --- arrange ----------------------
     expected = (
         "The distance matrices take ~53.6 GiB, 84% of this machine's 64.0 GiB of physical memory. The solve may become "
         "much slower if the operating system runs short of memory." + expected_alternatives
     )
+
+    # --- act / assert -----------------
     with pytest.warns(DistanceStorageWarning, match=f"^{re.escape(expected)}$"):
-        DistanceStoragePlan._check_physical_memory({storage_type: int(53.6 * GIB)}, 64 * GIB, is_lazy_available)
+        DistanceStoragePlan._check_fits_physical_memory({storage_type: int(53.6 * GIB)}, 64 * GIB, is_lazy_available)
 
 
 @pytest.mark.parametrize(
@@ -451,7 +456,9 @@ def test_the_memory_check_is_silent_below_80_percent_and_without_full_matrices(
     # --- act / assert -----------------
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        DistanceStoragePlan._check_physical_memory(bytes_by_storage_type, total_memory_bytes, is_lazy_available=True)
+        DistanceStoragePlan._check_fits_physical_memory(
+            bytes_by_storage_type, total_memory_bytes, is_lazy_available=True
+        )
 
 
 def test_the_plan_warns_from_80_percent_of_the_memory():
@@ -586,11 +593,7 @@ def test_condensed_input_expands_to_the_square_matrix():
     [
         *(
             pytest.param(_decide_over_vectors([metric], storage_type), id=f"{storage_type.value}-{metric.label}")
-            for storage_type in (
-                DistanceStorageType.FULL_MATRIX,
-                DistanceStorageType.FULL_MATRIX_16BIT,
-                DistanceStorageType.LAZY,
-            )
+            for storage_type in CONCRETE_STORAGE_TYPES
             for metric in (L2, COSINE)
         ),
         *(
@@ -620,14 +623,12 @@ def test_published_stores_match_the_in_process_stores(plan: DistanceStoragePlan)
 #  Per-storage-type solve behavior
 # ==================================================================================================
 # A storage type guarantees that it solves the same problem as well, not that it picks the
-# same items: distances may differ in their last bits between storage types, the search is chaotic,
+# same items: each storage type may round a distance differently, the search is chaotic,
 # and one comparison that resolves the other way makes the solver select different items with an equally
 # good score.
 #
 # These tests therefore assert quality, and feasibility on constrained problems.
-@pytest.mark.parametrize(
-    "storage_type", [DistanceStorageType.FULL_MATRIX, DistanceStorageType.FULL_MATRIX_16BIT, DistanceStorageType.LAZY]
-)
+@pytest.mark.parametrize("storage_type", CONCRETE_STORAGE_TYPES)
 def test_every_storage_type_reaches_equivalent_quality(storage_type: DistanceStorageType):
     """Each storage type solves an unconstrained problem to within a small margin of the others."""
     # --- arrange ----------------------
@@ -651,9 +652,7 @@ def test_every_storage_type_reaches_equivalent_quality(storage_type: DistanceSto
     assert len({int(i) for i in solution.i_selected}) == 12  # a selection, not a multiset
 
 
-@pytest.mark.parametrize(
-    "storage_type", [DistanceStorageType.FULL_MATRIX, DistanceStorageType.FULL_MATRIX_16BIT, DistanceStorageType.LAZY]
-)
+@pytest.mark.parametrize("storage_type", CONCRETE_STORAGE_TYPES)
 def test_every_storage_type_reaches_feasibility(storage_type: DistanceStorageType):
     """Each storage type satisfies a reachable count constraint, whatever items it ends up choosing."""
     # --- arrange ----------------------

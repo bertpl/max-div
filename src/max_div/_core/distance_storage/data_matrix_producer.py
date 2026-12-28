@@ -81,7 +81,11 @@ class AdoptingDataMatrixProducer(DataMatrixProducer):
 
 @dataclass(frozen=True, eq=False)
 class ExpandingDataMatrixProducer(DataMatrixProducer):
-    """An expanding data matrix producer expands condensed distances into a full matrix in the allocator's buffer."""
+    """An expanding data matrix producer expands condensed distances into a full matrix in the allocator's buffer.
+
+    It keeps the condensed distances in a field, so that they can also be converted directly to a matrix with 16
+    bits per distance.
+    """
 
     condensed: NDArray[np.float32]
     n: int
@@ -128,17 +132,17 @@ class ComputingDataMatrixProducer(DataMatrixProducer):
 class Computing16BitDataMatrixProducer(DataMatrixProducer):
     """A computing 16-bit data matrix producer computes a distance matrix with 16 bits per distance into a buffer.
 
-    The scale of the matrix is known only after its distances are, so the function that computes the matrix returns
-    the data matrix, scale included.
+    Each distance is divided by the scale of the matrix before it is stored.  The scale follows from the largest
+    distance, so the function that computes the matrix also determines the scale, and returns both as a data matrix.
     """
 
     shape: tuple[int, ...] = field()  # `field()` keeps the field required, as in `ComputingDataMatrixProducer`
-    # compute writes the whole matrix into its buffer argument, and returns the data matrix over that buffer
-    compute: Callable[[NDArray[np.uint16]], DataMatrix]
+    # compute_into writes the whole matrix into its buffer argument, and returns the data matrix over that buffer
+    compute_into: Callable[[NDArray[np.uint16]], DataMatrix]
 
     def produce(self, matrix_id: int, allocator: DataMatrixAllocator) -> DataMatrix:
         """Allocate a uint16 buffer of this producer's shape, compute the matrix into it, and return the data matrix."""
-        return self.compute(allocator.allocate(matrix_id, self.shape, np.uint16))
+        return self.compute_into(allocator.allocate(matrix_id, self.shape, np.uint16))
 
     def bytes_to_allocate(self, is_adopted_array_copied: bool) -> int:
         """Return the size of the buffer, which every allocator allocates."""
