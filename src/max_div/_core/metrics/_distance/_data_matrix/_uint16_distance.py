@@ -45,8 +45,8 @@ def compute_matrix_scale_16bit(largest_distance: np.float32) -> np.float32:
         largest_distance: a finite, non-negative distance; 0 when all distances are 0.
     """
     # frexp splits the ratio of the largest distance to the largest number into mantissa x 2^exponent, with the mantissa
-    # in [0.5, 1).  2^exponent is therefore the smallest power of 2 above the ratio, unless the mantissa is 0.5: then the
-    # ratio itself is a power of 2, 2^(exponent - 1).
+    # in [0.5, 1).  2^exponent is therefore the smallest power of 2 above the ratio, unless the mantissa is 0.5: then
+    # the ratio itself is a power of 2, 2^(exponent - 1).
     mantissa, exponent = math.frexp(float(largest_distance) / _LARGEST_NUMBER)
     if mantissa == 0.5:
         exponent -= 1
