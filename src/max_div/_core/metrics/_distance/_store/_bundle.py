@@ -45,7 +45,7 @@ def _readonly(array: NDArray) -> NDArray:
 
 
 class DistanceStore(NamedTuple):
-    """Read-only pairwise-distance storage for n items, passable into numba-compiled functions.
+    """A DistanceStore holds the pairwise distances of n items read-only, and can be passed into compiled functions.
 
     Which field holds the distances is determined by `kind`; unused fields are zero-length
     arrays.  Instances are immutable by construction — compiled functions can only read, and copies of
@@ -104,8 +104,8 @@ class DistanceStore(NamedTuple):
 
         The array must be C-contiguous, and exactly symmetric with a zero diagonal — compiled functions
         read whichever of (i, j)/(j, i) suits their access pattern, so the 2 halves must be bit-equal.
-        Construction paths that cannot guarantee this by construction must repair or validate before
-        wrapping.
+        A caller that cannot guarantee this symmetry must repair or validate the matrix before it calls
+        this method.
         """
         return cls(
             kind=KIND_FULL_MATRIX,
@@ -144,26 +144,32 @@ class DistanceStore(NamedTuple):
         return cls.full_matrix(DataMatrix(expand_condensed(condensed, n), scale=np.float32(1.0)))
 
 
-# A DistanceStore has 1 of 2 numba types: one for a store over a 16-bit full matrix, and one for every other store.  They
-# differ only in the element type of `matrix`.  Signature strings cannot spell a namedtuple type, so functions taking a
-# store use signature *objects* built from these constants.
+# A DistanceStore has 1 of 2 numba types: one for a store over a 16-bit full matrix, and one for every other store.
+# They differ only in the element type of `matrix`.
+#
+# Signature strings cannot spell a namedtuple type, so functions taking a store use signature *objects* built from these
+# constants.
 #
 # Their arrays are typed read-only so that stores reading shared memory type-check: numba converts a
 # writable array to a read-only parameter but never the reverse, so a writable type here would
-# reject them, which would force the views into a segment several processes read to be writable.
+# reject them, which would force the views into a segment that several processes read to be writable.
 DISTANCE_STORE_TYPE = numba.typeof(DistanceStore.full_matrix(DataMatrix(_EMPTY_2D, scale=np.float32(1.0))))
 DISTANCE_STORE_TYPE_16BIT = numba.typeof(
     DistanceStore.full_matrix(DataMatrix(np.empty((0, 0), dtype=np.uint16), scale=np.float32(1.0)))
 )
 
 
+# ==================================================================================================
+#  Helpers
+# ==================================================================================================
 def signatures_per_element_type(signature: Signature) -> list[Signature]:
     """Return the signatures of a function that reads a full matrix: one for 32-bit and one for 16-bit elements.
 
     numba compiles the function once per signature, so its loops hold no test of the element type.
 
     Args:
-        signature: the signature for `DISTANCE_STORE_TYPE`; the second one has `DISTANCE_STORE_TYPE_16BIT` in its place.
+        signature: the signature for 32-bit elements, which takes a `DISTANCE_STORE_TYPE`; the returned signature for
+            16-bit elements takes a `DISTANCE_STORE_TYPE_16BIT` in the same position.
     """
     args_16bit = tuple(DISTANCE_STORE_TYPE_16BIT if arg == DISTANCE_STORE_TYPE else arg for arg in signature.args)
     return [signature, signature.replace(args=args_16bit)]

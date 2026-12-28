@@ -65,11 +65,11 @@ def test_every_element_decodes_to_the_number_that_its_bits_hold_and_encodes_back
 
     # --- act --------------------------
     numbers = [decode_distance_from_uint16(element, _SCALE_1) for element in elements]
-    encoded = [encode_distance_as_uint16(np.float32(number), _SCALE_1) for number in numbers]
+    encoded_elements = [encode_distance_as_uint16(np.float32(number), _SCALE_1) for number in numbers]
 
     # --- assert -----------------------
     assert numbers == [_reference_number(int(element)) for element in elements]
-    assert encoded == list(elements)
+    assert encoded_elements == list(elements)
 
 
 @pytest.mark.parametrize("scale_exponent", [-110, -55, 0, 1, 18, 111])
@@ -81,10 +81,14 @@ def test_encoding_rounds_to_12_significant_bits(scale_exponent: int):
     distances = (ratios * 131_040.0 * float(scale)).astype(np.float32)
 
     # --- act --------------------------
-    decoded = np.array([decode_distance_from_uint16(encode_distance_as_uint16(d, scale), scale) for d in distances])
+    decoded_distances = np.array(
+        [decode_distance_from_uint16(encode_distance_as_uint16(d, scale), scale) for d in distances]
+    )
 
     # --- assert -----------------------
-    np.testing.assert_allclose(decoded.astype(np.float64), distances.astype(np.float64), rtol=2.0**-12, atol=0.0)
+    np.testing.assert_allclose(
+        decoded_distances.astype(np.float64), distances.astype(np.float64), rtol=2.0**-12, atol=0.0
+    )
 
 
 @pytest.mark.parametrize(
@@ -104,16 +108,17 @@ def _as_compiled_by_a_fastmath_caller(conversion: Callable[..., np.generic]) -> 
     own.
 
     The test suite compiles every function of the package on its own before the tests run, so the package's own
-    compiled conversion cannot show this: the loop calls a copy with the same options that is not compiled yet.
+    compiled conversion never inherits the flags of the loop.  The loop therefore calls a copy with the same options
+    that is not compiled yet.
     """
     options = {name: value for name, value in getattr(conversion, "targetoptions", {}).items() if name != "cache"}
-    copy = numba.njit(**options)(getattr(conversion, "py_func", conversion))
+    conversion_copy = numba.njit(**options)(getattr(conversion, "py_func", conversion))
 
     @numba.njit(fastmath={"reassoc", "contract"})
     def _convert_all(values: np.ndarray, matrix_scale: np.float32, out: np.ndarray) -> None:
         """Convert each value."""
         for i in range(len(values)):
-            out[i] = copy(values[i], matrix_scale)
+            out[i] = conversion_copy(values[i], matrix_scale)
 
     return _convert_all
 
@@ -124,15 +129,17 @@ def test_a_callers_fastmath_flags_do_not_reach_the_conversions(scale_exponent: i
     # --- arrange ----------------------
     scale = np.float32(2.0**scale_exponent)
     distances = (np.linspace(0.01, 1.0, 64) * 131_040.0 * float(scale)).astype(np.float32)
-    elements, decoded = np.empty(64, dtype=np.uint16), np.empty(64, dtype=np.float32)
+    elements, decoded_distances = np.empty(64, dtype=np.uint16), np.empty(64, dtype=np.float32)
 
     # --- act --------------------------
     _as_compiled_by_a_fastmath_caller(encode_distance_as_uint16)(distances, scale, elements)
-    _as_compiled_by_a_fastmath_caller(decode_distance_from_uint16)(elements, scale, decoded)
+    _as_compiled_by_a_fastmath_caller(decode_distance_from_uint16)(elements, scale, decoded_distances)
 
     # --- assert -----------------------
     assert list(elements) == [encode_distance_as_uint16(distance, scale) for distance in distances]
-    np.testing.assert_allclose(decoded.astype(np.float64), distances.astype(np.float64), rtol=2.0**-12, atol=0.0)
+    np.testing.assert_allclose(
+        decoded_distances.astype(np.float64), distances.astype(np.float64), rtol=2.0**-12, atol=0.0
+    )
 
 
 # ==================================================================================================
@@ -147,8 +154,8 @@ def test_an_element_is_decoded_only_when_it_is_a_uint16(matrix_element: np.gener
     """The scale of 2 applies to a uint16 element; a float32 element is returned as it is, compiled or not."""
     # --- arrange ----------------------
     scale = np.float32(2.0)
-    compiled = numba.njit(_overload_to_float32_distance(numba.typeof(matrix_element), numba.float32))
+    compiled_conversion = numba.njit(_overload_to_float32_distance(numba.typeof(matrix_element), numba.float32))
 
     # --- act / assert -----------------
     assert to_float32_distance(matrix_element, scale) == expected_distance
-    assert compiled(matrix_element, scale) == expected_distance
+    assert compiled_conversion(matrix_element, scale) == expected_distance

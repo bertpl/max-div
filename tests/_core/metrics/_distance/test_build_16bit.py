@@ -18,11 +18,11 @@ from max_div._core.metrics._distance._build_16bit import compute_largest_distanc
 # ==================================================================================================
 #  Built matrices
 # ==================================================================================================
-@pytest.mark.parametrize("data_scale", [1e-6, 1.0, 1e5])
-def test_each_distance_is_within_the_rounding_error_of_the_32_bit_matrix(metric: DistanceMetric, data_scale: float):
+@pytest.mark.parametrize("vector_scale", [1e-6, 1.0, 1e5])
+def test_each_distance_is_within_the_rounding_error_of_the_32_bit_matrix(metric: DistanceMetric, vector_scale: float):
     """The 16-bit matrix holds the distances of the 32-bit one to 0.025%, whatever the scale of the vectors."""
     # --- arrange ----------------------
-    vectors = ((np.random.default_rng(7).random((30, 3)) + 0.1) * data_scale).astype(np.float32)
+    vectors = ((np.random.default_rng(7).random((30, 3)) + 0.1) * vector_scale).astype(np.float32)
 
     # --- act --------------------------
     data_matrix = compute_full_matrix_16bit(vectors, metric)
@@ -32,29 +32,29 @@ def test_each_distance_is_within_the_rounding_error_of_the_32_bit_matrix(metric:
     # the metrics' own rounding differs by a few units in the last place between the 2 builds
     tolerance = 2.0**-12 + 1e-6
     # below a billionth of the largest distance, the format holds fewer digits
-    decoded = np.vectorize(decode_distance_from_uint16)(data_matrix.array, data_matrix.scale)
-    np.testing.assert_allclose(decoded, expected, rtol=tolerance, atol=1e-12 * expected.max())
+    decoded_distances = np.vectorize(decode_distance_from_uint16)(data_matrix.array, data_matrix.scale)
+    np.testing.assert_allclose(decoded_distances, expected, rtol=tolerance, atol=1e-12 * expected.max())
     np.testing.assert_array_equal(data_matrix.array, data_matrix.array.T)
 
 
-@pytest.mark.parametrize("parallel", [True, False])
+@pytest.mark.parametrize("is_parallel", [True, False])
 @pytest.mark.parametrize("n", [30, BUILD_BLOCK_WIDTH, BUILD_BLOCK_WIDTH * 2 + 2])
-def test_the_3_builds_give_the_same_matrix(monkeypatch: pytest.MonkeyPatch, n: int, parallel: bool):
+def test_the_3_builds_give_the_same_matrix(monkeypatch: pytest.MonkeyPatch, n: int, is_parallel: bool):
     """The builds from vectors, from a full distance matrix and from condensed distances give the same bits."""
     # --- arrange ----------------------
-    monkeypatch.setenv("MAXDIV_PARALLEL_BUILD", "1" if parallel else "0")
+    monkeypatch.setenv("MAXDIV_PARALLEL_BUILD", "1" if is_parallel else "0")
     # integer coordinates make every sum of squares exact, so no summation order can change a distance
     vectors = np.random.default_rng(3).integers(0, 1000, (n, 4)).astype(np.float32)
     metric = DistanceMetric.l2_euclidean()
-    square = compute_full_matrix(vectors, metric)
+    full_matrix = compute_full_matrix(vectors, metric)
 
     # --- act --------------------------
     from_vectors = compute_full_matrix_16bit(vectors, metric)
-    from_square = convert_full_float32_to_full_uint16(square)
-    from_condensed = convert_condensed_float32_to_full_uint16(squareform(square, checks=False), n)
+    from_full_matrix = convert_full_float32_to_full_uint16(full_matrix)
+    from_condensed = convert_condensed_float32_to_full_uint16(squareform(full_matrix, checks=False), n=n)
 
     # --- assert -----------------------
-    for other in (from_square, from_condensed):
+    for other in (from_full_matrix, from_condensed):
         assert other.scale == from_vectors.scale
         np.testing.assert_array_equal(other.array, from_vectors.array)
 
@@ -67,37 +67,39 @@ def test_the_parallel_build_is_bit_identical(monkeypatch: pytest.MonkeyPatch, me
 
     # --- act --------------------------
     monkeypatch.setenv("MAXDIV_PARALLEL_BUILD", "1")
-    parallel = compute_full_matrix_16bit(vectors, metric)
+    parallel_data_matrix = compute_full_matrix_16bit(vectors, metric)
     monkeypatch.setenv("MAXDIV_PARALLEL_BUILD", "0")
-    sequential = compute_full_matrix_16bit(vectors, metric)
+    sequential_data_matrix = compute_full_matrix_16bit(vectors, metric)
 
     # --- assert -----------------------
-    assert parallel.scale == sequential.scale
-    np.testing.assert_array_equal(parallel.array, sequential.array)
+    assert parallel_data_matrix.scale == sequential_data_matrix.scale
+    np.testing.assert_array_equal(parallel_data_matrix.array, sequential_data_matrix.array)
 
 
-@pytest.mark.parametrize("source", ["vectors", "square", "condensed"])
+@pytest.mark.parametrize("source", ["vectors", "full_matrix", "condensed"])
 def test_a_build_completes_a_dirty_buffer(source: str):
     """Each build fills the buffer that it is given, the zero diagonal included, whatever the buffer held before."""
     # --- arrange ----------------------
     vectors = np.random.default_rng(3).random((40, 5), dtype=np.float32)
     metric = DistanceMetric.l2_euclidean()
-    square = compute_full_matrix(vectors, metric)
-    dirty = np.full((40, 40), 7, dtype=np.uint16)
+    full_matrix = compute_full_matrix(vectors, metric)
+    dirty_buffer = np.full((40, 40), 7, dtype=np.uint16)
 
     # --- act --------------------------
     if source == "vectors":
-        data_matrix = compute_full_matrix_16bit(vectors, metric, out=dirty)
-    elif source == "square":
-        data_matrix = convert_full_float32_to_full_uint16(square, out=dirty)
+        data_matrix = compute_full_matrix_16bit(vectors, metric, out=dirty_buffer)
+    elif source == "full_matrix":
+        data_matrix = convert_full_float32_to_full_uint16(full_matrix, out=dirty_buffer)
     else:
-        data_matrix = convert_condensed_float32_to_full_uint16(squareform(square, checks=False), 40, out=dirty)
+        data_matrix = convert_condensed_float32_to_full_uint16(
+            squareform(full_matrix, checks=False), n=40, out=dirty_buffer
+        )
 
     # --- assert -----------------------
-    assert data_matrix.array is dirty
-    np.testing.assert_array_equal(np.diag(dirty), np.zeros(40, dtype=np.uint16))
-    decoded = np.vectorize(decode_distance_from_uint16)(data_matrix.array, data_matrix.scale)
-    np.testing.assert_allclose(decoded, square, rtol=2.0**-12)
+    assert data_matrix.array is dirty_buffer
+    np.testing.assert_array_equal(np.diag(dirty_buffer), np.zeros(40, dtype=np.uint16))
+    decoded_distances = np.vectorize(decode_distance_from_uint16)(data_matrix.array, data_matrix.scale)
+    np.testing.assert_allclose(decoded_distances, full_matrix, rtol=2.0**-12)
 
 
 def test_only_duplicates_have_a_distance_of_0():
@@ -117,33 +119,33 @@ def test_only_duplicates_have_a_distance_of_0():
 #  Invalid distances
 # ==================================================================================================
 @numba.njit
-def _first_coordinate_of_the_second_vector(a: np.ndarray, b: np.ndarray) -> float:
-    """Return `b[0]` when `a[0]` is 1, and 1 otherwise, so that the vectors can give 1 pair any distance."""
+def _second_value_if_first_is_1(a: np.ndarray, b: np.ndarray) -> float:
+    """Return `b[0]` when `a[0]` is 1, and 1 otherwise, so that a test can set the distance of 1 pair in its vectors."""
     if a[0] == 1.0:
         return np.float64(b[0])
     else:
         return 1.0
 
 
-@pytest.mark.parametrize("parallel", [True, False])
+@pytest.mark.parametrize("is_parallel", [True, False])
 @pytest.mark.parametrize("i_invalid", [5, BUILD_BLOCK_WIDTH + 5])
 @pytest.mark.parametrize("invalid_distance", [np.inf, np.nan, -0.5])
 def test_an_invalid_distance_is_reported_in_place_of_the_largest(
-    monkeypatch: pytest.MonkeyPatch, invalid_distance: float, i_invalid: int, parallel: bool
+    monkeypatch: pytest.MonkeyPatch, invalid_distance: float, i_invalid: int, is_parallel: bool
 ):
     """An infinite, NaN or negative distance is returned, even when every other distance is valid."""
     # --- arrange ----------------------
-    monkeypatch.setenv("MAXDIV_PARALLEL_BUILD", "1" if parallel else "0")
+    monkeypatch.setenv("MAXDIV_PARALLEL_BUILD", "1" if is_parallel else "0")
     vectors = np.full((i_invalid + 10, 1), 3.0, dtype=np.float32)
     vectors[0] = 1.0  # only item 0 reads the first coordinate of the other item
     vectors[i_invalid] = invalid_distance
-    metric = DistanceMetric.custom(_first_coordinate_of_the_second_vector)
+    metric = DistanceMetric.custom(_second_value_if_first_is_1)
 
     # --- act --------------------------
-    reported = compute_largest_distance(vectors, metric)
+    reported_distance = compute_largest_distance(vectors, metric)
 
     # --- assert -----------------------
-    np.testing.assert_equal(reported, np.float32(invalid_distance))
+    np.testing.assert_equal(reported_distance, np.float32(invalid_distance))
 
 
 @numba.njit

@@ -780,7 +780,7 @@ class _As16BitDataMatrixReader(DataMatrixReader):
 def test_a_solve_over_16_bit_distances_selects_the_same_items_when_the_format_holds_them_exactly(
     diversity_metric: DiversityMetric | HybridDiversityMetric,
 ):
-    """A seeded solve makes the same choices from 16-bit distances as from 32-bit ones that are equal."""
+    """A seeded solve makes the same choices from a 16-bit distance matrix as from a 32-bit one with equal distances."""
     # --- arrange ----------------------
     # L1 distances between whole numbers up to 1,000 in 3 dimensions stay below 4,096, which 12 bits hold exactly
     vectors = np.random.default_rng(11).integers(0, 1000, (150, 3)).astype(np.float32)
@@ -808,8 +808,8 @@ def test_a_solve_over_16_bit_distances_selects_the_same_items_when_the_format_ho
         )
 
     solver_32bit, solver_16bit = _build_solver(), _build_solver()
-    provide_32bit_reader = solver_16bit._data_matrix_reader_provider
-    solver_16bit._data_matrix_reader_provider = lambda: _As16BitDataMatrixReader(provide_32bit_reader())
+    provide_32bit_data_matrix_reader = solver_16bit._data_matrix_reader_provider
+    solver_16bit._data_matrix_reader_provider = lambda: _As16BitDataMatrixReader(provide_32bit_data_matrix_reader())
 
     # --- act --------------------------
     solution_32bit = solver_32bit.solve(verbosity=Verbosity.SILENT)

@@ -3,12 +3,12 @@ import pytest
 from scipy.spatial.distance import squareform
 
 from max_div._core.metrics import DistanceMetric
-from max_div._core.metrics._distance import DataMatrix, DistanceStore, compute_full_matrix_16bit
+from max_div._core.metrics._distance import DataMatrix, DistanceStore
 from max_div._core.solver._diversity_contribution import SeparationTracker
 from max_div._core.solver._diversity_contribution._separation import backend_for
 from tests._core.metrics._distance.helpers import condensed_distances
 
-from .helpers import selection_args
+from .helpers import selection_args, stores_for
 
 
 # ==================================================================================================
@@ -192,15 +192,6 @@ def test_update_separation_remove():
 # applied to only some of them would pass review looking complete.  These are the guard against that: every
 # backend is driven through the same operations and checked against a brute-force recompute,
 # which catches a divergent copy and also catches every copy drifting together.
-def _stores_for(vectors: np.ndarray, metric: DistanceMetric) -> dict[str, DistanceStore]:
-    """Return one store per layout and element type over the same distances; the 16-bit one rounds them to 0.025%."""
-    return {
-        "full_matrix": DistanceStore.full_matrix_from_vectors(vectors, metric),
-        "full_matrix_16bit": DistanceStore.full_matrix(compute_full_matrix_16bit(vectors, metric)),
-        "lazy": DistanceStore.lazy(vectors, metric),
-    }
-
-
 def _brute_force_separation(vectors: np.ndarray, metric: DistanceMetric, selection: list[int]) -> np.ndarray:
     """Separation of every item wrt `selection`, computed independently of the backends."""
     n = vectors.shape[0]
@@ -221,7 +212,7 @@ def test_add_many_fused_matches_sequential_adds(backend: str, parallel: bool):
     # --- arrange ----------------------
     rng = np.random.default_rng(20260831)
     vectors = rng.random((40, 3)).astype(np.float32)
-    store = _stores_for(vectors, DistanceMetric.l2_euclidean())[backend]
+    store = stores_for(vectors, DistanceMetric.l2_euclidean())[backend]
     fused = SeparationTracker(store)
     sequential = SeparationTracker(store)
     batch = np.array([0, 3, 4, 17, 18, 39], dtype=np.int32)
@@ -261,7 +252,7 @@ def test_backend_matches_brute_force_over_random_operations(backend: str):
     # --- arrange ----------------------
     rng = np.random.default_rng(20260805)
     vectors = rng.random((25, 3)).astype(np.float32)
-    store = _stores_for(vectors, DistanceMetric.l2_euclidean())[backend]
+    store = stores_for(vectors, DistanceMetric.l2_euclidean())[backend]
     tracker = SeparationTracker(store)
     selection: list[int] = []
     rescans_triggered = 0
@@ -314,7 +305,7 @@ def test_remove_trial_matches_remove_on_the_selected_entries(backend: str):
     # --- arrange ----------------------
     rng = np.random.default_rng(20260902)
     vectors = rng.random((60, 3)).astype(np.float32)
-    store = _stores_for(vectors, DistanceMetric.l2_euclidean())[backend]
+    store = stores_for(vectors, DistanceMetric.l2_euclidean())[backend]
     selection = np.sort(rng.choice(60, size=12, replace=False)).astype(np.int32)
     full, trial = SeparationTracker(store), SeparationTracker(store)
     full.add_many(selection)

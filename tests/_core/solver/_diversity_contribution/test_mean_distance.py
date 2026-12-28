@@ -4,14 +4,14 @@ from numpy import random
 from scipy.spatial.distance import squareform
 
 from max_div._core.metrics import DistanceMetric
-from max_div._core.metrics._distance import DataMatrix, DistanceStore, compute_full_matrix_16bit
+from max_div._core.metrics._distance import DataMatrix, DistanceStore
 from max_div._core.solver._diversity_contribution import MeanDistanceTracker
 from max_div._core.solver._diversity_contribution._mean_distance import (
     backend_for,
 )
 from tests._core.metrics._distance.helpers import condensed_distances
 
-from .helpers import selection_args
+from .helpers import selection_args, stores_for
 
 # ==================================================================================================
 #  Fixtures / helpers
@@ -210,13 +210,7 @@ def test_backend_matches_brute_force_over_random_operations(backend: str):
     rng = random.default_rng(20260805)
     vectors = rng.random((N, 3)).astype(np.float32)
     condensed = condensed_distances(vectors, DistanceMetric.l2_euclidean())
-    store = {
-        "full_matrix": DistanceStore.full_matrix_from_vectors(vectors, DistanceMetric.l2_euclidean()),
-        "full_matrix_16bit": DistanceStore.full_matrix(
-            compute_full_matrix_16bit(vectors, DistanceMetric.l2_euclidean())
-        ),
-        "lazy": DistanceStore.lazy(vectors, DistanceMetric.l2_euclidean()),
-    }[backend]
+    store = stores_for(vectors, DistanceMetric.l2_euclidean())[backend]
     tracker = MeanDistanceTracker(store)
     selection: list[int] = []
 
@@ -262,11 +256,7 @@ def test_remove_trial_matches_remove_on_the_selected_entries(backend: str):
     rng = random.default_rng(20260902)
     vectors = rng.random((N, 3)).astype(np.float32)
     metric = DistanceMetric.l2_euclidean()
-    store = {
-        "full_matrix": DistanceStore.full_matrix_from_vectors(vectors, metric),
-        "full_matrix_16bit": DistanceStore.full_matrix(compute_full_matrix_16bit(vectors, metric)),
-        "lazy": DistanceStore.lazy(vectors, metric),
-    }[backend]
+    store = stores_for(vectors, metric)[backend]
     indices = [1, 4, 7, 12, 18]
     full, trial = MeanDistanceTracker(store), MeanDistanceTracker(store)
     for i in indices:

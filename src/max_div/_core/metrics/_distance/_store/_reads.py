@@ -62,4 +62,5 @@ def get_distance(store: DistanceStore, i: np.int32, j: np.int32) -> np.float32:
         return np.float32(0.0)
     if store.kind == KIND_FULL_MATRIX:
         return to_float32_distance(store.matrix[i, j], store.matrix_scale)
-    return _pairwise_distance(store.preprocessed_vectors, store.metric_kind, store.metric_float_param, i, j)
+    else:
+        return _pairwise_distance(store.preprocessed_vectors, store.metric_kind, store.metric_float_param, i, j)

@@ -1,14 +1,15 @@
 """The 16-bit build layer computes a 16-bit distance matrix, from vectors or from distances that exist already.
 
 A 16-bit matrix holds each distance divided by the scale of the matrix, as the bits of a floating-point number in the
-format that `_data_matrix` defines.  The scale follows from the largest distance, so each entry point works in 2 passes:
+format that `_data_matrix` defines.  The scale follows from the largest distance, so each function that builds a matrix
+works in 2 passes:
 
 1. find the largest distance;
-2. divide each distance by the scale, and write the result to both halves of the matrix.
+2. divide each distance by the scale, and write the result to the matrix.
 
-When the matrix is built from vectors, both passes compute every distance, so no distance is kept in float32 between
-them.  Every entry point encodes equal distances to equal elements, so all of them build the same matrix for the same
-distances.
+When the matrix is built from vectors, both passes compute every distance, because keeping the float32 distances between
+the passes would take twice the memory of the 16-bit matrix.  Each of these functions encodes equal distances to equal
+elements, so all of them build the same matrix for the same distances.
 
 Computing distances from vectors and encoding a full float32 matrix run in parallel, or sequentially when
 `MAXDIV_PARALLEL_BUILD` is ``"0"``, with the same result.  The other steps always run sequentially.  The loops over the
@@ -36,10 +37,15 @@ def compute_full_matrix_16bit(
 ) -> DataMatrix:
     """Compute the full (n, n) pair-wise distance matrix in 16 bits per distance, exactly symmetric by construction.
 
+    Every distance is computed twice: once to find the scale, and once to write the matrix.
+
     Args:
         vectors: (n x d ndarray) the user's vectors, in the form that `validate_vector_array_layout` accepts.
         metric: (DistanceMetric) the distance metric to use.
         out: ((n, n) ndarray) buffer to fill, allocated here when not given.
+
+    Returns:
+        (DataMatrix) the matrix and its scale; the array is `out` itself whenever one was given.
 
     Raises:
         ValueError: If a distance is infinite, NaN or negative, because the format can hold none of these.
@@ -74,6 +80,9 @@ def convert_full_float32_to_full_uint16(
     Args:
         distances: ((n, n) ndarray) distances that are finite, non-negative and exactly symmetric, with a zero diagonal.
         out: ((n, n) ndarray) buffer to fill, allocated here when not given.
+
+    Returns:
+        (DataMatrix) the matrix and its scale; the array is `out` itself whenever one was given.
     """
     scale = compute_matrix_scale_16bit(distances.max())
     out = np.empty(distances.shape, dtype=np.uint16) if out is None else out
@@ -82,7 +91,7 @@ def convert_full_float32_to_full_uint16(
 
 
 def convert_condensed_float32_to_full_uint16(
-    condensed: NDArray[np.float32], n: int, out: NDArray[np.uint16] | None = None
+    condensed: NDArray[np.float32], *, n: int, out: NDArray[np.uint16] | None = None
 ) -> DataMatrix:
     """Convert a condensed float32 distance vector to a full (n, n) matrix with 16 bits per distance.
 
@@ -90,6 +99,9 @@ def convert_condensed_float32_to_full_uint16(
         condensed: ((n*(n-1))//2 ndarray) finite, non-negative condensed distances (scipy layout).
         n: (int) number of items, at least 2.
         out: ((n, n) ndarray) buffer to fill, allocated here when not given.
+
+    Returns:
+        (DataMatrix) the matrix and its scale; the array is `out` itself whenever one was given.
     """
     scale = compute_matrix_scale_16bit(condensed.max())
     out = np.empty((n, n), dtype=np.uint16) if out is None else out
@@ -125,9 +137,8 @@ def compute_largest_distance(preprocessed_vectors: NDArray[np.float32], metric: 
 # ==================================================================================================
 #  Pass 1: the largest distance
 # ==================================================================================================
-# In the functions of both passes that take `is_parallel`, that argument picks between a loop over parallel threads and
-# a sequential one.  These functions are compiled with `parallel=True`, but numba starts its threads only when the
-# parallel loop runs.
+# The functions of both passes that take `is_parallel` are compiled with `parallel=True`, but numba starts its threads
+# only when the parallel loop runs, so a sequential build starts none.
 @lazy_njit(
     numba.void(
         READONLY_F32_2D,
