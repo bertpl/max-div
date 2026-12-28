@@ -6,7 +6,12 @@ from max_div._core._math import select_k_max, select_k_max_into
 from max_div._core._random import P_UNIFORM, randint
 from max_div._core.jit import lazy_njit
 from max_div._core.metrics import DiversityContributionFamily, DiversityObjective
-from max_div._core.metrics._distance import DISTANCE_STORE_TYPE, DistanceStore, get_distance
+from max_div._core.metrics._distance import (
+    DISTANCE_STORE_TYPE,
+    DistanceStore,
+    get_distance,
+    signatures_per_element_type,
+)
 from max_div._core.solver._solver_state import SolverState
 
 from ._base import InitializationStrategy
@@ -144,16 +149,18 @@ class InitFarthestPoint(InitializationStrategy):
 # ==================================================================================================
 # The drawing loop is numba-compiled, and numba cannot compile methods, so it lives here beside the class.
 @lazy_njit(
-    numba.int64(
-        numba.int32[:],
-        numba.float32[:],
-        numba.int32,
-        numba.float32,
-        numba.int64,
-        DISTANCE_STORE_TYPE,
-        numba.uint64[:],
-        numba.int32[:],
-        numba.int32[:],
+    signatures_per_element_type(
+        numba.int64(
+            numba.int32[:],
+            numba.float32[:],
+            numba.int32,
+            numba.float32,
+            numba.int64,
+            DISTANCE_STORE_TYPE,
+            numba.uint64[:],
+            numba.int32[:],
+            numba.int32[:],
+        )
     ),
     cache=True,
     fastmath={"reassoc", "contract"},

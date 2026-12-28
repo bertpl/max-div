@@ -10,9 +10,10 @@ from max_div._core._utils import stdout_to_file
 from max_div._core.constraints import Constraint
 from max_div._core.distance_storage import DistanceStorageType
 from max_div._core.metrics import DistanceMetric, DiversityMetric, HybridAggregationBase, HybridDiversityMetric
+from max_div._core.metrics._distance import DataMatrix, DataMatrixReader, convert_full_float32_to_full_uint16
 from max_div._core.numba_precompile import numba_precompile
 from max_div._core.problem import MaxDivProblem
-from max_div._core.solver import MaxDivSolution, MaxDivSolverBuilder, Verbosity
+from max_div._core.solver import MaxDivSolution, MaxDivSolver, MaxDivSolverBuilder, Verbosity
 from max_div._core.solver._builders import ParallelMaxDivSolverBuilder
 from max_div._core.solver._duration import iterations
 from max_div._core.solver._presets import SolverPreset
@@ -750,3 +751,70 @@ def test_a_solution_records_the_labels_of_its_diversity_objectives():
     # --- assert -----------------------
     assert solution.diversity_objective_labels[0] == "MIN_SEPARATION over L2"
     assert len(solution.diversity_objective_labels) == len(solution.score.diversities) > 1
+
+
+# ==================================================================================================
+#  16-bit distance matrices
+# ==================================================================================================
+class _As16BitDataMatrixReader(DataMatrixReader):
+    """This reader returns each full matrix of another reader with 16 bits per distance."""
+
+    def __init__(self, reader: DataMatrixReader) -> None:
+        """Keep the reader of the 32-bit matrices."""
+        self._reader = reader
+
+    def data_matrix(self, matrix_id: int) -> DataMatrix:
+        """Return the converted matrix."""
+        return convert_full_float32_to_full_uint16(self._reader.data_matrix(matrix_id).array)
+
+
+@pytest.mark.parametrize(
+    "diversity_metric",
+    [
+        DiversityMetric.geomean_separation(),
+        DiversityMetric.mean_pairwise_distance(),
+        HybridDiversityMetric.mean_of(DiversityMetric.mean_separation(), DiversityMetric.mean_pairwise_distance()),
+    ],
+    ids=["separation", "mean-distance", "hybrid"],
+)
+def test_a_solve_over_16_bit_distances_selects_the_same_items_when_the_format_holds_them_exactly(
+    diversity_metric: DiversityMetric | HybridDiversityMetric,
+):
+    """A seeded solve makes the same choices from 16-bit distances as from 32-bit ones that are equal."""
+    # --- arrange ----------------------
+    # L1 distances between whole numbers up to 1,000 in 3 dimensions stay below 4,096, which 12 bits hold exactly
+    vectors = np.random.default_rng(11).integers(0, 1000, (150, 3)).astype(np.float32)
+    problem = MaxDivProblem.new(
+        vectors,
+        k=20,
+        distance_metric=DistanceMetric.l1_manhattan(),
+        diversity_metric=diversity_metric,
+        constraints=[Constraint(int_set=range(50), min_count=8, max_count=12)],
+    )
+
+    def _build_solver() -> MaxDivSolver:
+        """Return a new seeded solver over full matrices."""
+        return (
+            MaxDivSolverBuilder(problem)
+            .with_distance_storage(DistanceStorageType.FULL_MATRIX)
+            .set_initialization_strategy(InitializationStrategy.farthest_point(candidate_pool_size=16))
+            .add_solver_step(
+                OptimizationStep(
+                    OptimizationStrategy.smart_swaps(swap_size_max=4, nc_remove_max=4, nc_add_max=4), iterations(100)
+                )
+            )
+            .with_seed(5)
+            .build()
+        )
+
+    solver_32bit, solver_16bit = _build_solver(), _build_solver()
+    provide_32bit_reader = solver_16bit._data_matrix_reader_provider
+    solver_16bit._data_matrix_reader_provider = lambda: _As16BitDataMatrixReader(provide_32bit_reader())
+
+    # --- act --------------------------
+    solution_32bit = solver_32bit.solve(verbosity=Verbosity.SILENT)
+    solution_16bit = solver_16bit.solve(verbosity=Verbosity.SILENT)
+
+    # --- assert -----------------------
+    np.testing.assert_array_equal(solution_16bit.i_selected, solution_32bit.i_selected)
+    assert solution_16bit.score == solution_32bit.score
