@@ -5,22 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 0.24.0 (2026-12-28)
 
 ### Added
 - Add the `FULL_MATRIX_16BIT` distance storage type, which halves the memory of full distance matrices at a small loss of precision
 - Add a warning when full distance matrices take 80% or more of the RAM
 
-### Changed
-
-### Deprecated
-
-### Removed
-
 ### Fixed
 - Raise an error for vectors that contain infinite or NaN values
-
-### Security
 
 ## 0.23.1 (2026-12-26)
 
