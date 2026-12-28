@@ -37,7 +37,7 @@ solver = (
 | Memory per pair of items | 8 bytes | 4 bytes | none |
 | Rounding error per distance | none | up to 0.025% | none |
 | Before the search starts | computes every distance | computes every distance twice | nothing |
-| During the search | fast | fast | slower, most for metrics that are expensive to compute |
+| During the search | fast | about as fast as `FULL_MATRIX` | slower, most for metrics that are expensive to compute |
 | Chosen by `AUTO` | when it fits in half of the RAM | never | when a full matrix does not fit in half of the RAM |
 
 A full matrix holds each pair of items twice, so 8 bytes per pair are 4 bytes per matrix element. The rounding error is relative to the distance that `FULL_MATRIX` stores.
@@ -55,13 +55,13 @@ solver = (
 )
 ```
 
-- **Very small distances keep fewer digits.** The error of 0.025% holds for distances down to about a billionth of the largest one. `l2s_euclidean_squared()` gives squared distances, so there the error of 0.025% holds for 2 items whose Euclidean distance is at least about 1/32,000 of the largest Euclidean distance.
+- **Very small distances keep fewer digits.** The error of 0.025% holds for distances down to about a billionth of the largest one. With `l2s_euclidean_squared()`, which gives squared distances, that limit is about 1/32,000 of the largest Euclidean distance.
 - **Only a distance of 0 is stored as 0.** A distance that is too small for the format is stored as the smallest value above 0, so different items never look like duplicates.
-- **Invalid distances raise an error.** `solve()` raises a `ValueError` when the metric gives an infinite, NaN or negative distance, because a 16-bit matrix cannot hold one.
+- **Invalid distances raise an error.** `solve()` raises a `ValueError` when the metric gives an infinite, NaN or negative distance, because a 16-bit matrix cannot hold one. Distances that you supply are checked earlier, when you create the problem.
 
 ### Distances that you supply
 
-For a problem built via `from_distances`, 16-bit storage is available whenever max-div builds a matrix of its own. The memory below includes your own `float32` array, for `n` items:
+For a problem built via `from_distances`, 16-bit storage is available except for a single solve on a square matrix, which max-div reads without copying. The memory below includes your own `float32` array, for `n` items:
 
 | Your distances | Solve | `FULL_MATRIX` | `FULL_MATRIX_16BIT` |
 |---|---|---|---|
@@ -74,9 +74,9 @@ For a problem built via `from_distances`, 16-bit storage is available whenever m
 `build()` compares the memory for the distances with the total RAM of the machine:
 
 - **The full matrices take 80% of the RAM or more:** `build()` issues a `DistanceStorageWarning`. The solve still runs, but it can become much slower if the operating system runs short of memory.
-- **The distances take more than the RAM:** `build()` raises a `ValueError`.
+- **The full matrices take more than the RAM:** `build()` raises a `ValueError`.
 
-Both messages name the storage types that need less memory. The check does not count what other programs or your own arrays take. Import `DistanceStorageWarning` from `max_div.solver` to filter the warning.
+Both messages name the storage types that need less memory. The check does not count what other programs or your own arrays take, so for `from_distances`, subtract your own array from the figures in the table above. Import `DistanceStorageWarning` from `max_div.solver` to filter the warning.
 
 ## III. Reproducibility { #reproducibility }
 
