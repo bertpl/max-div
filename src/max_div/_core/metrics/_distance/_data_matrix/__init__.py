@@ -1,6 +1,6 @@
-"""The data matrix layer defines the value through which a distance store gets its array.
+"""The data matrix layer defines `DataMatrix`: the array that a distance store reads, with the scale of its values.
 
-A data matrix is a full distance matrix or a set of vectors.
+The array is a full distance matrix or a set of vectors.
 """
 
 from ._data_matrix import DataMatrix

@@ -31,20 +31,7 @@ def test_a_data_matrix_keeps_its_array_and_its_scale(dtype: type[np.generic], sc
     ],
 )
 def test_a_data_matrix_rejects_an_element_type_and_a_scale_that_do_not_fit(dtype: type[np.generic], scale: float):
-    """The error names the element type and the scale that it got."""
+    """The error names the element type and the scale of the rejected data matrix."""
     # --- act / assert -----------------
     with pytest.raises(ValueError, match=f"got {np.dtype(dtype)} values with a scale of {np.float32(scale)}"):
         DataMatrix(np.zeros((2, 3), dtype=dtype), np.float32(scale))
-
-
-def test_an_unscaled_data_matrix_has_scale_1():
-    """`unscaled` pairs a float32 array with the only scale that it can have."""
-    # --- arrange ----------------------
-    array = np.ones((2, 2), dtype=np.float32)
-
-    # --- act --------------------------
-    data_matrix = DataMatrix.unscaled(array)
-
-    # --- assert -----------------------
-    assert data_matrix.array is array
-    assert data_matrix.scale == 1

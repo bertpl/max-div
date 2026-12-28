@@ -30,7 +30,7 @@ _ONE_SPEC_PER_KIND = [
 
 
 class _DictDataMatrixReader(DataMatrixReader):
-    """A test reader returns a data matrix over each array of a dict, keyed by matrix id."""
+    """This test reader holds a dict of arrays, keyed by matrix id, and returns each array as a data matrix."""
 
     def __init__(self, arrays: dict[int, np.ndarray]) -> None:
         """Keep the given float32 arrays, keyed by matrix id."""
@@ -38,7 +38,7 @@ class _DictDataMatrixReader(DataMatrixReader):
 
     def data_matrix(self, matrix_id: int) -> DataMatrix:
         """Return the data matrix over the array with the given id."""
-        return DataMatrix.unscaled(self._arrays[matrix_id])
+        return DataMatrix(self._arrays[matrix_id], np.float32(1.0))
 
 
 # ==================================================================================================

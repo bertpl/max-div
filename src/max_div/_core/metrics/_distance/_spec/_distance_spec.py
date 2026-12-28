@@ -37,7 +37,11 @@ class DistanceSpec(ABC):
 
     @abstractmethod
     def build_distance_store(self, data_matrix_reader: DataMatrixReader) -> DistanceStore:
-        """Return the distance store over this spec's data matrix, fetched from `data_matrix_reader` by `matrix_id`."""
+        """Return the distance store over this spec's data matrix, fetched from `data_matrix_reader` by `matrix_id`.
+
+        The distance store gets only the array of the data matrix, because it reads float32 values, whose scale
+        is always 1.
+        """
 
 
 # ==================================================================================================

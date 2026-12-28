@@ -51,7 +51,7 @@ def test_publisher_publishes_every_data_matrix_under_its_id():
 
 @dataclass(frozen=True)
 class _Uint16DataMatrixProducer(DataMatrixProducer):
-    """A test producer that places a given uint16 data matrix, whose scale is not 1."""
+    """This test producer places a given uint16 data matrix, whose scale is not 1."""
 
     data_matrix: DataMatrix
 
@@ -71,7 +71,7 @@ class _Uint16DataMatrixProducer(DataMatrixProducer):
         return self.data_matrix.array.nbytes
 
 
-def test_a_published_uint16_matrix_keeps_its_element_type_and_its_scale():
+def test_a_published_uint16_data_matrix_keeps_its_element_type_and_its_scale():
     """A reader over shared memory returns the values, the element type and the scale of a uint16 data matrix."""
     # --- arrange ----------------------
     array = np.arange(9, dtype=np.uint16).reshape(3, 3)
@@ -84,7 +84,7 @@ def test_a_published_uint16_matrix_keeps_its_element_type_and_its_scale():
     ):
         data_matrix = reader.data_matrix(2)
         read_array, read_scale = np.array(data_matrix.array), data_matrix.scale
-        del data_matrix  # its array views the segment, which can only be closed once no view is left
+        del data_matrix  # its array views the segment, and reading it after the block would crash the process
 
     # --- assert -----------------------
     assert read_array.dtype == np.uint16

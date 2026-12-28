@@ -59,12 +59,7 @@ class SharedMemoryDataMatrixPublisher:
             segment_names = self._allocator.segment_names
             return PublishedDataMatrixRecords(
                 {
-                    matrix_id: PublishedDataMatrixRecord(
-                        segment_name=segment_names[matrix_id],
-                        shape=data_matrix.array.shape,
-                        dtype=data_matrix.array.dtype,
-                        scale=data_matrix.scale,
-                    )
+                    matrix_id: PublishedDataMatrixRecord.from_data_matrix(data_matrix, segment_names[matrix_id])
                     for matrix_id, data_matrix in data_matrices.items()
                 }
             )
@@ -85,16 +80,33 @@ class PublishedDataMatrixRecord(NamedTuple):
 
     segment_name: str  # the operating-system name of the segment, which is how another process finds it
     shape: tuple[int, ...]  # the shape of the array in the segment; its first axis is the item count
-    dtype: np.dtype  # the element type of the array in the segment
-    scale: np.float32  # the scale of the data matrix
+    dtype: np.dtype
+    scale: np.float32  # the scale of the data matrix, as `DataMatrix` defines it
 
     def data_matrix_over(self, segment: SharedMemory) -> DataMatrix:
-        """Return the data matrix that the segment's bytes hold, without copying them."""
+        """Return the data matrix that the segment's bytes hold, without copying them.
+
+        Use the data matrix only while the segment is open: reading it after the segment is closed crashes the
+        process, and nothing is raised.
+        """
         return DataMatrix(np.ndarray(self.shape, dtype=self.dtype, buffer=segment.buf), self.scale)
+
+    # --------------------------------------------------------------------------
+    #  Factory methods
+    # --------------------------------------------------------------------------
+    @classmethod
+    def from_data_matrix(cls, data_matrix: DataMatrix, segment_name: str) -> PublishedDataMatrixRecord:
+        """Return the record of a data matrix whose array views the segment with the given name."""
+        return cls(
+            segment_name=segment_name,
+            shape=data_matrix.array.shape,
+            dtype=data_matrix.array.dtype,
+            scale=data_matrix.scale,
+        )
 
 
 @dataclass(frozen=True)
 class PublishedDataMatrixRecords:
-    """Published data matrix records hold, by matrix id, what another process needs to find a solve's data matrices."""
+    """Published data matrix records hold, by matrix id, what another process needs to read a solve's data matrices."""
 
     records: dict[int, PublishedDataMatrixRecord]

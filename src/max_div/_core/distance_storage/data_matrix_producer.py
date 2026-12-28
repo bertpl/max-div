@@ -68,13 +68,13 @@ class AdoptingDataMatrixProducer(DataMatrixProducer):
         return self.array.shape
 
     def produce(self, matrix_id: int, allocator: DataMatrixAllocator) -> DataMatrix:
-        """Return the data matrix over the array that the allocator returns when it adopts this producer's array."""
-        return DataMatrix.unscaled(allocator.adopt(matrix_id, self.array))
+        """Place this producer's array through the allocator, and return the placed array as a data matrix."""
+        return DataMatrix(allocator.adopt(matrix_id, self.array), np.float32(1.0))
 
     def bytes_to_allocate(self, is_adopted_array_copied: bool) -> int:
         """Return the size of the array when the allocator copies it, and 0 when it does not."""
         if is_adopted_array_copied:
-            return data_matrix_bytes(self.shape, self.array.dtype)
+            return self.array.nbytes
         else:
             return 0
 
@@ -92,10 +92,10 @@ class ComputingDataMatrixProducer(DataMatrixProducer):
     compute_into: Callable[[NDArray[np.float32]], object]
 
     def produce(self, matrix_id: int, allocator: DataMatrixAllocator) -> DataMatrix:
-        """Allocate a buffer of this producer's shape, compute the matrix into it, and return it."""
+        """Allocate a buffer of this producer's shape, compute the matrix into the buffer, and return the data matrix."""
         buffer = allocator.allocate(matrix_id, self.shape, np.float32)
         self.compute_into(buffer)
-        return DataMatrix.unscaled(buffer)
+        return DataMatrix(buffer, np.float32(1.0))
 
     def bytes_to_allocate(self, is_adopted_array_copied: bool) -> int:
         """Return the size of the buffer, which every allocator allocates."""

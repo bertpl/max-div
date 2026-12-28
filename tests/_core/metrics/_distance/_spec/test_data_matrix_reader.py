@@ -9,14 +9,14 @@ def test_a_reader_must_implement_data_matrix():
 
     # --- arrange ----------------------
     class _Incomplete(DataMatrixReader):
-        """A reader that leaves `data_matrix` unimplemented."""
+        """This reader leaves `data_matrix` unimplemented."""
 
     class _Complete(DataMatrixReader):
-        """A reader that returns a 2x2 data matrix filled with the requested id."""
+        """This reader returns a 2x2 data matrix filled with the requested id."""
 
         def data_matrix(self, matrix_id: int) -> DataMatrix:
             """Return a 2x2 data matrix filled with `matrix_id`."""
-            return DataMatrix.unscaled(np.full((2, 2), matrix_id, dtype=np.float32))
+            return DataMatrix(np.full((2, 2), matrix_id, dtype=np.float32), np.float32(1.0))
 
     # --- act / assert -----------------
     with pytest.raises(TypeError):

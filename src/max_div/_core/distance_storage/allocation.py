@@ -15,8 +15,8 @@ A data matrix producer asks an allocator for one of 2 things:
 - `adopt` takes an array that already exists in its final form, for example the user's own vectors,
   and returns the array that a distance store will read from.
 
-The shared-memory allocator keeps the name of the segment that holds each data matrix, by which another
-process can find the segment.
+The shared-memory allocator records the name of each segment that it creates, because another process needs
+that name to find the segment.
 """
 
 from __future__ import annotations
@@ -44,13 +44,11 @@ class DataMatrixAllocator(ABC):
 
     @abstractmethod
     def allocate(self, matrix_id: int, shape: tuple[int, ...], dtype: DTypeLike) -> NDArray:
-        """Return an uninitialized, writable buffer for the data matrix with the given id.
+        """Return an uninitialized, writable buffer of the given shape and element type for one data matrix.
 
         Args:
-            matrix_id: the id under which a shared-memory allocator keeps the name of the segment; an
-                in-process allocator ignores it.
-            shape: the shape of the buffer.
-            dtype: the element type of the buffer.
+            matrix_id: the id under which a shared-memory allocator records the name of the segment that it
+                creates for the data matrix; an in-process allocator ignores it.
         """
 
     @abstractmethod
@@ -58,9 +56,9 @@ class DataMatrixAllocator(ABC):
         """Return the array that a distance store will read for the data matrix with the given id.
 
         Args:
-            matrix_id: the id under which a shared-memory allocator keeps the name of the segment; an
-                in-process allocator ignores it.
-            array: the data matrix in its final form, which already exists: the user's vectors or
+            matrix_id: the id under which a shared-memory allocator records the name of the segment that it
+                creates for the data matrix; an in-process allocator ignores it.
+            array: the array of the data matrix in its final form, which already exists: the user's vectors or
                 distances, or vectors preprocessed for a lazy distance store's metric.
         """
 
@@ -86,11 +84,10 @@ class InProcessDataMatrixAllocator(DataMatrixAllocator):
 class SharedMemoryDataMatrixAllocator(DataMatrixAllocator):
     """This allocator places each data matrix in a shared-memory segment of its own, which worker processes can read.
 
-    This process creates and owns every segment.  `segment_names` returns the name of each segment by the
-    id of the data matrix that it holds.
+    This process creates and owns every segment.
 
     Place each matrix id at most once: placing an id again creates a second segment and replaces the
-    name of the first, so a worker can no longer find the first segment.
+    name of the first in `segment_names`, so a worker can no longer find the first segment.
 
     Closing the allocator destroys every segment that it created, which invalidates every distance
     store that reads one of them, in this process and in every worker process that attached.  Close
@@ -104,17 +101,20 @@ class SharedMemoryDataMatrixAllocator(DataMatrixAllocator):
 
     def allocate(self, matrix_id: int, shape: tuple[int, ...], dtype: DTypeLike) -> NDArray:
         """Create a segment sized for the given shape and element type, and return the writable array that views it."""
-        return self._create_segment(matrix_id, shape, dtype)
+        segment = create_shared_memory_segment(data_matrix_bytes(shape, dtype))
+        self._segments.append(segment)
+        self._segment_names[matrix_id] = segment.name
+        return np.ndarray(shape, dtype=dtype, buffer=segment.buf)
 
     def adopt(self, matrix_id: int, array: NDArray[np.float32]) -> NDArray[np.float32]:
         """Copy the array into a new segment and return the array that views the segment."""
-        buffer = self._create_segment(matrix_id, array.shape, array.dtype)
+        buffer = self.allocate(matrix_id, array.shape, array.dtype)
         buffer[:] = array
         return buffer
 
     @property
     def segment_names(self) -> dict[int, str]:
-        """Return the operating-system name of the segment of every data matrix that was placed, by matrix id.
+        """Return the operating-system name of each data matrix's segment, keyed by matrix id.
 
         The names stay available after `close`.
         """
@@ -129,13 +129,3 @@ class SharedMemoryDataMatrixAllocator(DataMatrixAllocator):
         for segment in self._segments:
             destroy_shared_memory_segment(segment)
         self._segments.clear()
-
-    # --------------------------------------------------------------------------
-    #  Helpers
-    # --------------------------------------------------------------------------
-    def _create_segment(self, matrix_id: int, shape: tuple[int, ...], dtype: DTypeLike) -> NDArray:
-        """Create a shared-memory segment for the shape and element type, keep its name, and return its array."""
-        segment = create_shared_memory_segment(data_matrix_bytes(shape, dtype))
-        self._segments.append(segment)
-        self._segment_names[matrix_id] = segment.name
-        return np.ndarray(shape, dtype=dtype, buffer=segment.buf)
