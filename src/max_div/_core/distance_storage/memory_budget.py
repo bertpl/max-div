@@ -4,6 +4,7 @@ import os
 from typing import ClassVar
 
 import numpy as np
+from numpy.typing import DTypeLike
 
 # Under AUTO the full matrices together may claim this fraction of *total* physical RAM.  Total is cheap and
 # stable to probe, unlike available memory, which fluctuates and is awkward to read on some
@@ -13,9 +14,9 @@ import numpy as np
 AUTO_MEMORY_FRACTION = 1 / 2
 
 
-def data_matrix_bytes(shape: tuple[int, ...]) -> int:
-    """Return the size in bytes of a float32 data matrix of the given shape."""
-    return int(np.prod(shape, dtype=np.int64)) * np.dtype(np.float32).itemsize
+def data_matrix_bytes(shape: tuple[int, ...], dtype: DTypeLike) -> int:
+    """Return the size in bytes of a data matrix of the given shape and element type."""
+    return int(np.prod(shape, dtype=np.int64)) * np.dtype(dtype).itemsize
 
 
 def total_physical_memory_bytes() -> int | None:

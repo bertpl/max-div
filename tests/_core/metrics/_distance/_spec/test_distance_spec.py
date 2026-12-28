@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from max_div._core.metrics._distance import (
+    DataMatrix,
     DataMatrixReader,
     DistanceMetric,
     DistanceSpec,
@@ -29,15 +30,15 @@ _ONE_SPEC_PER_KIND = [
 
 
 class _DictDataMatrixReader(DataMatrixReader):
-    """A test reader returns the data matrices of a dict, keyed by matrix id."""
+    """This test reader holds a dict of arrays, keyed by matrix id, and returns each array as a data matrix."""
 
     def __init__(self, arrays: dict[int, np.ndarray]) -> None:
-        """Keep the given data matrices, keyed by matrix id."""
+        """Keep the given float32 arrays, keyed by matrix id."""
         self._arrays = arrays
 
-    def array(self, matrix_id: int) -> np.ndarray:
-        """Return the data matrix with the given id from the dict."""
-        return self._arrays[matrix_id]
+    def data_matrix(self, matrix_id: int) -> DataMatrix:
+        """Return the data matrix over the array with the given id."""
+        return DataMatrix(self._arrays[matrix_id], scale=np.float32(1.0))
 
 
 # ==================================================================================================

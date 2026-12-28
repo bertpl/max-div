@@ -15,6 +15,8 @@ from dataclasses import dataclass, field
 import numpy as np
 from numpy.typing import NDArray
 
+from max_div._core.metrics._distance import DataMatrix
+
 from .allocation import DataMatrixAllocator
 from .memory_budget import data_matrix_bytes
 
@@ -31,7 +33,7 @@ class DataMatrixProducer(ABC):
         """Return the shape of the data matrix; its first axis is the item count."""
 
     @abstractmethod
-    def produce(self, matrix_id: int, allocator: DataMatrixAllocator) -> NDArray[np.float32]:
+    def produce(self, matrix_id: int, allocator: DataMatrixAllocator) -> DataMatrix:
         """Return the data matrix, placed by the allocator under the given matrix id."""
 
     @abstractmethod
@@ -46,7 +48,7 @@ class DataMatrixProducer(ABC):
     @staticmethod
     def produce_all(
         producers: Mapping[int, "DataMatrixProducer"], allocator: DataMatrixAllocator
-    ) -> dict[int, NDArray[np.float32]]:
+    ) -> dict[int, DataMatrix]:
         """Return every data matrix by matrix id, each produced once by its producer through the allocator."""
         return {matrix_id: producer.produce(matrix_id, allocator) for matrix_id, producer in producers.items()}
 
@@ -65,14 +67,14 @@ class AdoptingDataMatrixProducer(DataMatrixProducer):
         """Return the shape of the array."""
         return self.array.shape
 
-    def produce(self, matrix_id: int, allocator: DataMatrixAllocator) -> NDArray[np.float32]:
-        """Return the array as the allocator adopts it."""
-        return allocator.adopt(matrix_id, self.array)
+    def produce(self, matrix_id: int, allocator: DataMatrixAllocator) -> DataMatrix:
+        """Place this producer's array through the allocator, and return the placed array as a data matrix."""
+        return DataMatrix(allocator.adopt(matrix_id, self.array), scale=np.float32(1.0))
 
     def bytes_to_allocate(self, is_adopted_array_copied: bool) -> int:
         """Return the size of the array when the allocator copies it, and 0 when it does not."""
         if is_adopted_array_copied:
-            return data_matrix_bytes(self.shape)
+            return self.array.nbytes
         else:
             return 0
 
@@ -89,12 +91,12 @@ class ComputingDataMatrixProducer(DataMatrixProducer):
     # compute_into writes the whole matrix into its buffer argument
     compute_into: Callable[[NDArray[np.float32]], object]
 
-    def produce(self, matrix_id: int, allocator: DataMatrixAllocator) -> NDArray[np.float32]:
-        """Allocate a buffer of this producer's shape, compute the matrix into it, and return it."""
-        buffer = allocator.allocate(matrix_id, self.shape)
+    def produce(self, matrix_id: int, allocator: DataMatrixAllocator) -> DataMatrix:
+        """Allocate a buffer of this producer's shape, compute the matrix into it, and return the data matrix."""
+        buffer = allocator.allocate(matrix_id, self.shape, np.float32)
         self.compute_into(buffer)
-        return buffer
+        return DataMatrix(buffer, scale=np.float32(1.0))
 
     def bytes_to_allocate(self, is_adopted_array_copied: bool) -> int:
         """Return the size of the buffer, which every allocator allocates."""
-        return data_matrix_bytes(self.shape)
+        return data_matrix_bytes(self.shape, np.float32)

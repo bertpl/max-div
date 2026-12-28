@@ -207,7 +207,9 @@ def test_auto_gives_the_full_matrices_that_fit_to_the_distances_most_expensive_t
 ):
     """When only some full matrices fit the memory budget, the costliest distances get them and the rest stay lazy."""
     # --- arrange ----------------------
-    total_memory_bytes = int(n_matrices_in_budget * data_matrix_bytes((50_000, 50_000)) / AUTO_MEMORY_FRACTION) + GIB
+    total_memory_bytes = (
+        int(n_matrices_in_budget * data_matrix_bytes((50_000, 50_000), np.float32) / AUTO_MEMORY_FRACTION) + GIB
+    )
 
     # --- act --------------------------
     plan = _decide_over_vectors(metrics, DistanceStorageType.AUTO, _vectors(n=50_000, d=2), total_memory_bytes)
@@ -296,7 +298,7 @@ def test_check_fits_physical_memory_rejects_a_matrix_larger_than_ram_and_names_t
     # --- act / assert -----------------
     with pytest.raises(ValueError, match="physical memory") as excinfo:
         DistanceStoragePlan._check_fits_physical_memory(
-            data_matrix_bytes((2_000_000, 2_000_000)), 64 * GIB, is_lazy_available
+            data_matrix_bytes((2_000_000, 2_000_000), np.float32), 64 * GIB, is_lazy_available
         )
     assert ("LAZY" in str(excinfo.value)) is is_lazy_available
 
@@ -306,7 +308,7 @@ def test_check_fits_physical_memory_accepts_a_matrix_that_fits_or_unknown_ram(to
     """A matrix that fits passes silently, and so does any matrix when the total RAM is unknown."""
     # --- act / assert -----------------
     DistanceStoragePlan._check_fits_physical_memory(
-        data_matrix_bytes((10, 10)), total_memory_bytes, is_lazy_available=True
+        data_matrix_bytes((10, 10), np.float32), total_memory_bytes, is_lazy_available=True
     )
 
 
@@ -335,7 +337,7 @@ def test_fitting_in_memory_counts_the_copies_of_adopted_arrays_only_when_they_ar
     """The memory check counts a matrix that the solve fills, and an adopted one only when the solve copies it."""
     # --- arrange ----------------------
     problem = _distance_problem(form)
-    total_memory_bytes = data_matrix_bytes((problem.n, problem.n)) - 1  # one byte short of the full matrix
+    total_memory_bytes = data_matrix_bytes((problem.n, problem.n), np.float32) - 1  # one byte short of the full matrix
 
     # --- act / assert -----------------
     if is_rejected:

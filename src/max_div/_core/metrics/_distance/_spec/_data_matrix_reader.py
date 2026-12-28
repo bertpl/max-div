@@ -2,8 +2,7 @@
 
 from abc import ABC, abstractmethod
 
-import numpy as np
-from numpy.typing import NDArray
+from max_div._core.metrics._distance._data_matrix import DataMatrix
 
 
 # ==================================================================================================
@@ -12,16 +11,14 @@ from numpy.typing import NDArray
 class DataMatrixReader(ABC):
     """A data matrix reader returns each data matrix of one solve by its matrix id.
 
-    A data matrix is an array that a distance store reads: a full distance matrix, or the input
-    vectors of a lazy distance store.  Each data matrix of a solve has an
-    integer matrix id, which a `DistanceSpec` names.
+    Each data matrix of a solve has an integer matrix id, which a `DistanceSpec` names.
     """
 
     @abstractmethod
-    def array(self, matrix_id: int) -> NDArray[np.float32]:
+    def data_matrix(self, matrix_id: int) -> DataMatrix:
         """Return the data matrix with the given id.
 
-        The distance store keeps the returned array without copying it, so the array must stay valid while
+        The distance store keeps the array of the data matrix without copying it, so the array must stay valid while
         the store is in use, and must already have the layout that `DistanceStore.full_matrix` or
         `DistanceStore.lazy` requires.
         """

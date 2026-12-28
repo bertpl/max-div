@@ -14,14 +14,12 @@ serve the 2 ways a solve runs:
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
-import numpy as np
-from numpy.typing import NDArray
-
 from max_div._core._utils import attach_shared_memory_segment
-from max_div._core.metrics._distance import DataMatrixReader
+from max_div._core.metrics._distance import DataMatrix, DataMatrixReader
 
-from .allocation import InProcessDataMatrixAllocator, PublishedDataMatrixRecords
+from .allocation import InProcessDataMatrixAllocator
 from .data_matrix_producer import DataMatrixProducer
+from .data_matrix_publisher import PublishedDataMatrixRecords
 
 if TYPE_CHECKING:
     from multiprocessing.shared_memory import SharedMemory
@@ -43,11 +41,11 @@ class InProcessDataMatrixReader(DataMatrixReader):
         Args:
             producers: the producer of each data matrix, by matrix id.
         """
-        self._arrays = DataMatrixProducer.produce_all(producers, InProcessDataMatrixAllocator())
+        self._data_matrices = DataMatrixProducer.produce_all(producers, InProcessDataMatrixAllocator())
 
-    def array(self, matrix_id: int) -> NDArray[np.float32]:
+    def data_matrix(self, matrix_id: int) -> DataMatrix:
         """Return the data matrix with the given id."""
-        return self._arrays[matrix_id]
+        return self._data_matrices[matrix_id]
 
 
 # ==================================================================================================
@@ -65,7 +63,7 @@ class SharedMemoryDataMatrixReader(DataMatrixReader):
         """Keep the records of the published data matrices; the segments are attached when the block is entered."""
         self._published_matrix_records = published_matrix_records
         self._segments: list[SharedMemory] = []
-        self._arrays: dict[int, NDArray[np.float32]] = {}
+        self._data_matrices: dict[int, DataMatrix] = {}
 
     def __enter__(self) -> "SharedMemoryDataMatrixReader":
         """Attach to every published segment and return this reader.
@@ -77,7 +75,7 @@ class SharedMemoryDataMatrixReader(DataMatrixReader):
             for matrix_id, published_matrix_record in self._published_matrix_records.records.items():
                 segment = attach_shared_memory_segment(published_matrix_record.segment_name)
                 self._segments.append(segment)
-                self._arrays[matrix_id] = published_matrix_record.array_over(segment)
+                self._data_matrices[matrix_id] = published_matrix_record.data_matrix_over(segment)
         except BaseException:
             self._close()
             raise
@@ -87,16 +85,16 @@ class SharedMemoryDataMatrixReader(DataMatrixReader):
         """Close this process's mapping of every attached segment."""
         self._close()
 
-    def array(self, matrix_id: int) -> NDArray[np.float32]:
+    def data_matrix(self, matrix_id: int) -> DataMatrix:
         """Return the data matrix with the given id, read from its segment."""
-        return self._arrays[matrix_id]
+        return self._data_matrices[matrix_id]
 
     # --------------------------------------------------------------------------
     #  Helpers
     # --------------------------------------------------------------------------
     def _close(self) -> None:
-        """Close this process's mapping of every attached segment, and forget the arrays over them."""
-        self._arrays.clear()
+        """Drop every data matrix, and close this process's mapping of every attached segment."""
+        self._data_matrices.clear()
         for segment in self._segments:
             segment.close()
         self._segments.clear()
