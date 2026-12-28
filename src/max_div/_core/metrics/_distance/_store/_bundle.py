@@ -58,12 +58,16 @@ class DistanceStore(NamedTuple):
 
     kind: np.int32
     n: np.int32
-    # (n, n) full distance matrix (exactly symmetric), KIND_FULL_MATRIX; read its elements through `to_float32_distance`
-    matrix: NDArray[np.float32] | NDArray[np.uint16]
-    matrix_scale: np.float32  # `DataMatrix.scale` of `matrix`, KIND_FULL_MATRIX only
     preprocessed_vectors: NDArray[np.float32]  # (n, d) the vectors as preprocessed for the metric, KIND_LAZY
     metric_kind: np.int32  # pairwise distance function selector, KIND_LAZY only
     metric_float_param: np.float64  # `DistanceMetric.float_param`, KIND_LAZY only
+    matrix_scale: np.float32  # `DataMatrix.scale` of `matrix`, KIND_FULL_MATRIX only
+    # (n, n) full distance matrix (exactly symmetric), KIND_FULL_MATRIX; read an element with `to_float32_distance`.
+    #
+    # `matrix` must stay the last field.  numba 0.60 caches the type of an argument under a key that names the fields in
+    # order, and loses the first 40 bytes of a longer key.  With `matrix` among those, 2 stores that differ only in its
+    # element type get the same key, and numba rejects the second one.
+    matrix: NDArray[np.float32] | NDArray[np.uint16]
 
     # --------------------------------------------------------------------------
     #  Factory methods
