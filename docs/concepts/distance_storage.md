@@ -59,6 +59,34 @@ solver = (
 - **Only a distance of 0 is stored as 0.** A distance that is too small for the format is stored as the smallest value above 0, so different items never look like duplicates.
 - **Invalid distances raise an error.** `solve()` raises a `ValueError` when the metric gives an infinite, NaN or negative distance, because a 16-bit matrix cannot hold one. Distances that you supply are checked earlier, when you create the problem.
 
+### A storage type per distance { #storage-type-per-distance }
+
+A solve with a [hybrid diversity metric](diversity.md#hybrid-diversity-metrics) can use several distances. The storage type that you choose applies to all of them. To store some of them differently, pass `with_distance_storage` a `per_distance` argument that maps their distance metrics to storage types:
+
+```python
+cheap_metric = DistanceMetric.along_axis(0)
+hybrid = HybridDiversityMetric.geomean_of(
+    DiversityMetric.min_separation(),
+    DiversityMetric.min_separation().over(cheap_metric),
+)
+problem = MaxDivProblem.new(vectors, k=100, diversity_metric=hybrid)
+
+solver = (
+    MaxDivSolverBuilder(problem)
+    .with_preset(minutes(10))
+    .with_distance_storage(
+        DistanceStorageType.FULL_MATRIX_16BIT,
+        per_distance={cheap_metric: DistanceStorageType.LAZY},
+    )
+    .build()
+)
+```
+
+The solution summary then shows `storage=full_matrix_16bit (L2), lazy (axis 0)`. Choosing `LAZY` for a distance that is cheap to compute saves the memory of its matrix.
+
+- **Every storage type works as the `storage_type` argument and in `per_distance`,** `AUTO` included. `AUTO` may fill up to half of the RAM with full matrices, and the matrices that you chose yourself count toward that half.
+- **Each metric in `per_distance` must be one that the solve uses.** Otherwise, `build()` raises a `ValueError` that lists the solve's distances. The distances of a problem built via `from_distances` have no metric, so `per_distance` is not available there.
+
 ### Distances that you supply
 
 For a problem built via `from_distances`, 16-bit storage is available except for a single solve on a square matrix, which max-div reads without copying. The memory below includes your own `float32` array, for `n` items:

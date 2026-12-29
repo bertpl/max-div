@@ -122,6 +122,7 @@ class MaxDivSolverBuilder(SolverBuilderBase):
 
                 - `with_initial_selection` was used and `set_initialization_strategy` was called with no
                   `with_preset` call after it;
+                - `with_distance_storage` was given a `per_distance` metric that the solve does not use;
                 - the storage type is LAZY on a distance-input problem;
                 - the storage type is FULL_MATRIX_16BIT on a problem given as a square distance matrix, which
                   a single solve reads without copying it;
@@ -144,6 +145,7 @@ class MaxDivSolverBuilder(SolverBuilderBase):
 
                 - `with_initial_selection` was used and `set_initialization_strategy` was called with no
                   `with_preset` call after it;
+                - `with_distance_storage` was given a `per_distance` metric that the solve does not use;
                 - the storage type is LAZY on a distance-input problem;
                 - the storage type is FULL_MATRIX_16BIT on a problem given as a square distance matrix, which
                   a single solve reads without copying it;

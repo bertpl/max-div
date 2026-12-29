@@ -1,6 +1,8 @@
 import numpy as np
 import pytest
 
+from max_div._core.distance_storage import DistanceStorageType
+from max_div._core.metrics import DistanceMetric
 from max_div._core.problem import MaxDivProblem
 from max_div._core.solver._builders import MaxDivSolverBuilder, ParallelMaxDivSolverBuilder, SolverBuilderBase
 
@@ -29,3 +31,27 @@ def test_with_initial_selection_rejects_a_selection_that_does_not_fit_when_calle
     # --- act / assert -----------------
     with pytest.raises(ValueError, match=message):
         builder_class(_problem()).with_initial_selection(indices)
+
+
+# ==================================================================================================
+#  with_distance_storage
+# ==================================================================================================
+@pytest.mark.parametrize("builder_class", [MaxDivSolverBuilder, ParallelMaxDivSolverBuilder])
+def test_a_later_with_distance_storage_call_replaces_the_storage_types_per_distance(
+    builder_class: type[SolverBuilderBase],
+):
+    """A later call without `per_distance` removes the earlier `per_distance`, so its unused metric raises no error."""
+    # --- arrange ----------------------
+    builder = builder_class(_problem())
+    builder.with_distance_storage(
+        DistanceStorageType.LAZY, per_distance={DistanceMetric.l1_manhattan(): DistanceStorageType.FULL_MATRIX}
+    )
+    with pytest.raises(ValueError, match="per_distance names metrics that this solve does not use: L1"):
+        builder._decide_distance_storage_plan(are_adopted_arrays_copied=False)
+
+    # --- act --------------------------
+    builder.with_distance_storage(DistanceStorageType.LAZY)
+
+    # --- assert -----------------------
+    plan = builder._decide_distance_storage_plan(are_adopted_arrays_copied=False)
+    assert str(plan.distance_storage) == "lazy (L2)"

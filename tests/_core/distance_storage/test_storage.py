@@ -1,6 +1,10 @@
+import re
+
 import pytest
 
-from max_div._core.distance_storage import DistanceStorageType, DistanceStorageTypes
+from max_div._core.distance_storage import DistanceStorageChoice, DistanceStorageType, DistanceStorageTypes
+from max_div._core.metrics import DistanceMetric
+from max_div._core.metrics._distance import DistanceSpec, FullMatrixDistanceSpec, VectorDistanceSpec
 
 
 def test_storage_values_are_the_labels_users_see():
@@ -34,3 +38,49 @@ def test_summary_groups_labels_by_storage_type(per_store, expected):
     """Group the store labels by storage type; a record with no stores renders as an empty string."""
     # --- act / assert -----------------
     assert str(DistanceStorageTypes(per_store)) == expected
+
+
+# ==================================================================================================
+#  DistanceStorageChoice
+# ==================================================================================================
+_L2_SPEC = VectorDistanceSpec(matrix_id=0, metric=DistanceMetric.l2_euclidean(), is_matrix_preprocessed=False)
+_COSINE_SPEC = VectorDistanceSpec(matrix_id=0, metric=DistanceMetric.cosine(), is_matrix_preprocessed=False)
+
+
+def test_storage_types_of_follows_the_order_of_the_declared_specs():
+    """Each spec gets its metric's storage type in `per_distance`, or the default one if the metric is not named."""
+    # --- arrange ----------------------
+    choice = DistanceStorageChoice(
+        DistanceStorageType.FULL_MATRIX_16BIT, per_distance={DistanceMetric.cosine(): DistanceStorageType.LAZY}
+    )
+    specs = [_COSINE_SPEC, _L2_SPEC]
+
+    # --- act / assert -----------------
+    assert choice.storage_types_of(specs) == [DistanceStorageType.LAZY, DistanceStorageType.FULL_MATRIX_16BIT]
+
+
+@pytest.mark.parametrize(
+    "specs, message",
+    [
+        (
+            [_L2_SPEC, _COSINE_SPEC],
+            "per_distance names metrics that this solve does not use: L1, axis 1. Its distances are: L2, cosine.",
+        ),
+        # the distances of a distance-input problem have no metric, so `per_distance` cannot name them
+        (
+            [FullMatrixDistanceSpec(matrix_id=0, label="user distances")],
+            "per_distance names metrics that this solve does not use: L2, L1, axis 1. "
+            "Its distances are: user distances.",
+        ),
+    ],
+    ids=["vectors", "distances"],
+)
+def test_storage_types_of_raises_for_a_metric_that_no_spec_uses(specs: list[DistanceSpec], message: str):
+    """The error names the unused metrics and the distances that the solve does have."""
+    # --- arrange ----------------------
+    metrics = [DistanceMetric.l2_euclidean(), DistanceMetric.l1_manhattan(), DistanceMetric.along_axis(1)]
+    choice = DistanceStorageChoice(per_distance=dict.fromkeys(metrics, DistanceStorageType.LAZY))
+
+    # --- act / assert -----------------
+    with pytest.raises(ValueError, match=re.escape(message)):
+        choice.storage_types_of(specs)

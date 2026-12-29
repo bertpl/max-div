@@ -28,7 +28,7 @@ from .data_matrix_producer import (
 from .data_matrix_publisher import PublishedDataMatrixRecords, SharedMemoryDataMatrixPublisher
 from .data_matrix_readers import InProcessDataMatrixReader, SharedMemoryDataMatrixReader
 from .memory_budget import total_physical_memory_bytes
-from .storage import DistanceStorageType, DistanceStorageTypes
+from .storage import DistanceStorageChoice, DistanceStorageType, DistanceStorageTypes
 from .storage_plan import USER_MATRIX_ID, DistanceStoragePlan
 
 __all__ = [
@@ -37,6 +37,7 @@ __all__ = [
     "Computing16BitDataMatrixProducer",
     "ComputingDataMatrixProducer",
     "DataMatrixProducer",
+    "DistanceStorageChoice",
     "DistanceStoragePlan",
     "DistanceStorageType",
     "DistanceStorageTypes",

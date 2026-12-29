@@ -15,6 +15,7 @@ from max_div._core.problem import MaxDivProblem
 from max_div._core.solver import MaxDivSolution, MaxDivSolverBuilder, Verbosity
 from max_div._core.solver._builders import ParallelMaxDivSolverBuilder
 from max_div._core.solver._duration import iterations
+from max_div._core.solver._parallel import ParallelMaxDivSolution
 from max_div._core.solver._presets import SolverPreset
 from max_div._core.solver._score_checkpoint import ScoreCheckpoint
 from max_div._core.solver._solver_state import SolverState
@@ -803,6 +804,40 @@ def test_a_solve_over_16_bit_distances_selects_the_same_items_when_the_format_ho
     np.testing.assert_array_equal(solution_16bit.i_selected, solution_32bit.i_selected)
     assert solution_16bit.score == solution_32bit.score
     assert "storage=full_matrix_16bit (L1)" in str(solution_16bit)
+
+
+@pytest.mark.parametrize("is_parallel", [False, True], ids=["single", "parallel"])
+def test_a_solve_with_a_storage_type_per_distance_selects_what_one_with_full_matrices_selects(is_parallel: bool):
+    """A seeded solve with one 16-bit distance and one lazy distance selects the same items as with 32-bit matrices."""
+    # --- arrange ----------------------
+    # the coordinates are whole numbers below 1,000, so every L1 and Chebyshev distance is a whole number below
+    # 4,096, which 16 bits hold exactly
+    vectors = np.random.default_rng(13).integers(0, 1000, (100, 3)).astype(np.float32)
+    l1, linf = DistanceMetric.l1_manhattan(), DistanceMetric.linf_chebyshev()
+    hybrid = HybridDiversityMetric.geomean_of(
+        DiversityMetric.min_separation().over(l1), DiversityMetric.min_separation().over(linf)
+    )
+    problem = MaxDivProblem.new(vectors, k=10, diversity_metric=hybrid)
+
+    def _solve(
+        storage_type: DistanceStorageType, per_distance: dict[DistanceMetric, DistanceStorageType] | None = None
+    ) -> MaxDivSolution | ParallelMaxDivSolution:
+        """Solve the problem with a fixed seed, with the given storage types."""
+        if is_parallel:
+            builder = ParallelMaxDivSolverBuilder(problem).with_workers(iterations(100), 2)
+        else:
+            builder = MaxDivSolverBuilder(problem).with_preset(iterations(100))
+        builder.with_distance_storage(storage_type, per_distance=per_distance).with_seed(5)
+        return builder.build().solve(verbosity=Verbosity.SILENT)
+
+    # --- act --------------------------
+    expected = _solve(DistanceStorageType.FULL_MATRIX)
+    solution = _solve(DistanceStorageType.FULL_MATRIX_16BIT, per_distance={linf: DistanceStorageType.LAZY})
+
+    # --- assert -----------------------
+    np.testing.assert_array_equal(solution.i_selected, expected.i_selected)
+    assert solution.score == expected.score
+    assert f"storage=full_matrix_16bit ({l1.label}), lazy ({linf.label})" in str(solution)
 
 
 def test_a_parallel_solve_reads_16_bit_distances_from_shared_memory():

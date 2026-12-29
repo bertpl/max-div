@@ -150,7 +150,9 @@ A term is a diversity metric over one distance metric:
 - `DiversityMetric.min_separation().over(DistanceMetric.along_axis(0))` reads the distance along axis 0;
 - a bare `DiversityMetric.min_separation()` reads the problem's own distance metric.
 
-The distances under each term's distance metric are computed and stored in the same way as the distances under the problem's own distance metric, and every term adds work to each iteration. A hybrid needs at least 2 terms, and a hybrid cannot be a term of another hybrid.
+The distances under each term's distance metric are computed in the same way as the distances under the problem's own distance metric, and every term adds work to each iteration. You can choose [how each of these distances is stored](distance_storage.md#storage-type-per-distance).
+
+A hybrid needs at least 2 terms, and a hybrid cannot be a term of another hybrid.
 
 A problem built from [precomputed distances](glossary.md#precomputed-distances) has no vectors, so none of its terms can use `.over(...)`; every term reads the given distances.
 

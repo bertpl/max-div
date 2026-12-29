@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Unreleased
 
 ### Added
+- Add a `per_distance` argument to `with_distance_storage` that sets the storage type per distance metric
 
 ### Changed
 

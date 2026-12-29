@@ -6,9 +6,12 @@ from typing import ClassVar
 import numpy as np
 from numpy.typing import DTypeLike
 
-# Under AUTO the full matrices together may claim this fraction of *total* physical RAM.  Total is cheap and
-# stable to probe, unlike available memory, which fluctuates and is awkward to read on some
-# platforms; the fraction leaves the other half for the machine load the probe deliberately ignores.
+# AUTO adds a full matrix only if the full matrices of the solve then take at most this fraction of *total*
+# physical RAM together.  Explicitly chosen matrices count too.
+#
+# Total RAM is cheap and stable to probe, unlike available memory, which fluctuates and is awkward to read on some
+# platforms; the fraction leaves the other half for the machine load that the probe deliberately ignores.
+#
 # Overshooting would page — worse than the foregone speedup — while undershooting only loses the
 # full matrix for problems just above the threshold, where the user can pin `FULL_MATRIX` explicitly.
 AUTO_MEMORY_FRACTION = 1 / 2
