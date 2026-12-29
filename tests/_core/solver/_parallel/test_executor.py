@@ -240,7 +240,7 @@ def test_drain_collects_in_flight_results_of_dead_workers_and_adds_a_failure_for
 
     # --- assert -----------------------
     assert [result.worker_index for result in report_handler.results] == [0]
-    assert report_handler.failures == [WorkerFailure.from_exit_code(1, -9)]
+    assert report_handler.failures == [WorkerFailure.from_exit_code(worker_index=1, exit_code=-9)]
     assert report_handler.lost_worker_indices == {1}
 
 
@@ -276,12 +276,13 @@ class _FailingConfig:
 
 
 @dataclass(frozen=True)
-class _KilledConfig:
+class _KillingConfig:
     """A picklable stand-in for a SolverConfig whose solver construction kills the worker's process."""
 
     seed: int = 0
 
     def build_solver(self, data_matrix_reader) -> None:
+        """Kill this process with SIGKILL, as the OS does when memory runs out."""
         os.kill(os.getpid(), signal.SIGKILL)
 
 
@@ -309,10 +310,10 @@ def test_a_failing_worker_is_reported_with_its_traceback(group_sizes: list[int])
 
 
 @pytest.mark.parametrize(
-    "config_class, expected", [(_FailingConfig, "boom"), (_KilledConfig, "killed by the OS (exit code -9)")]
+    "config_class, expected", [(_FailingConfig, "boom"), (_KillingConfig, "killed by the OS (exit code -9)")]
 )
 def test_all_workers_failing_raises_with_the_cause_of_the_first_failure(config_class: type, expected: str):
-    """When no worker returns a result, `WorkerResult.best` raises, and the error says why the first one failed."""
+    """When no worker returns a result, `WorkerResult.best` raises, and the error says why the first worker failed."""
     # --- arrange ----------------------
     builder = _builder()
     distance_storage_plan, config = builder.prepare_storage_and_config()

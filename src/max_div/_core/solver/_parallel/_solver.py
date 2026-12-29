@@ -102,13 +102,7 @@ class ParallelMaxDivSolver:
         if failures and results:
             # some workers returned a result and some failed: warn about the partial failure,
             # and still return the best result that could be retrieved
-            failed = ", ".join(f"{failure.worker_index} ({failure.error})" for failure in failures)
-            message = (
-                f"{len(failures)} of {len(solver_configs)} parallel workers failed and were left out "
-                f"of the result: worker(s) {failed}."
-            )
-            if any(failure.was_killed for failure in failures):
-                message += f" {WorkerFailure.LIKELY_CAUSE_WHEN_KILLED}"
+            message = WorkerFailure.summarize(failures, n_workers=len(solver_configs))
             warnings.warn(message, ParallelSolvingWarning, stacklevel=2)
         winner = WorkerResult.best(results, failures)
         timeline = SharedSolveTimeline.from_worker_results(results)

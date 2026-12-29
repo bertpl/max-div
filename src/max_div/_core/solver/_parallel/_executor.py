@@ -50,7 +50,7 @@ def run_workers(
     coordinators: Sequence[WorkerCoordinator],
     progress_reporter: ProgressReporter | None = None,
 ) -> tuple[list[WorkerResult], list[WorkerFailure]]:
-    """Solve one configuration per worker over the published data matrices, and return what each reported.
+    """Solve one configuration per worker over the published data matrices, and return each result or failure.
 
     Deciding what a failure means — warn, raise — is the caller's policy; `WorkerResult.best`
     raises when no result came back at all.
@@ -66,11 +66,14 @@ def run_workers(
 
     Returns:
         `(results, failures)`, each in worker order, not arrival order, so the caller sees the
-        same lists whichever worker happens to finish first.  Each worker is in 1 of the 2 lists: a
-        worker whose solve raises reports a `WorkerFailure`, and one whose process stops without
-        reporting anything, such as after a kill by the OS, gets a `WorkerFailure` with its exit
-        code. Either way the barrier of its exchange partition is broken, so the other workers of
-        that partition finish their budget without exchanging.
+        same lists whichever worker happens to finish first.
+
+        Each worker is in 1 of the 2 lists: a worker whose solve raises reports a `WorkerFailure`,
+        and one whose process stops without reporting anything, such as when the OS kills it, gets a
+        `WorkerFailure` with its exit code.
+
+        After either kind of failure, the barrier of the worker's exchange partition is broken, so
+        the other workers of that partition finish their budget without exchanging.
 
     Raises:
         ValueError: If the coordinator count does not match the worker count.
@@ -243,15 +246,15 @@ class _WorkerReportHandler:
                 break
 
     def _add_failures_of_workers_without_report(self, workers: Sequence[BaseProcess]) -> None:
-        """Add a failure with the exit code of its process for each worker that reported nothing.
+        """For each worker that reported nothing, add a failure with the exit code of the worker's process.
 
-        Call it only once no message can arrive any more: a worker can stop while its result is still
-        in flight.
+        Call this method only after the last message has been handled: a worker can stop while its
+        result is still in the queue.
         """
         indices_with_report = {report.worker_index for report in (*self.results, *self.failures)}
         for index, worker in enumerate(workers):
             if index not in indices_with_report:
-                self.failures.append(WorkerFailure.from_exit_code(index, worker.exitcode))
+                self.failures.append(WorkerFailure.from_exit_code(worker_index=index, exit_code=worker.exitcode))
 
     def _mark_lost_and_break_barrier(self, worker_index: int) -> None:
         """Tell the view about a lost worker and break its partition's barrier, once per worker."""
