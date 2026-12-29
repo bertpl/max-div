@@ -197,32 +197,57 @@ def test_auto_on_vectors_is_the_full_matrix_when_it_fits(n: int, total_memory_by
     ]
 
 
-_MIXED_COST_DISTANCES = [DistanceMetric.along_axis(0), L2, DistanceMetric.geometric_mean()]
+_AXIS_0 = DistanceMetric.along_axis(0)
+_MIXED_COST_DISTANCES = [_AXIS_0, L2, DistanceMetric.geometric_mean()]
 
 
 @pytest.mark.parametrize(
-    "metrics, n_matrices_in_budget, expected",
+    "metrics, per_distance, n_matrices_in_budget, expected",
     [
-        (_MIXED_COST_DISTANCES, 0, ["lazy", "lazy", "lazy"]),
+        (_MIXED_COST_DISTANCES, {}, 0, ["lazy", "lazy", "lazy"]),
         # the geometric mean is the most expensive to compute
-        (_MIXED_COST_DISTANCES, 1, ["lazy", "lazy", "full_matrix"]),
-        (_MIXED_COST_DISTANCES, 2, ["lazy", "full_matrix", "full_matrix"]),
-        (_MIXED_COST_DISTANCES, 3, ["full_matrix", "full_matrix", "full_matrix"]),
+        (_MIXED_COST_DISTANCES, {}, 1, ["lazy", "lazy", "full_matrix"]),
+        (_MIXED_COST_DISTANCES, {}, 2, ["lazy", "full_matrix", "full_matrix"]),
+        (_MIXED_COST_DISTANCES, {}, 3, ["full_matrix", "full_matrix", "full_matrix"]),
         # L1 and L2 have the same estimated cost, so the distance earlier in store order gets the full matrix
-        ([L1, L2], 1, ["full_matrix", "lazy"]),
+        ([L1, L2], {}, 1, ["full_matrix", "lazy"]),
+        # the axis distance is lazy, so the budget of 2 matrices goes to the other 2 distances
+        (_MIXED_COST_DISTANCES, {_AXIS_0: "lazy"}, 2, ["lazy", "full_matrix", "full_matrix"]),
+        # an explicitly chosen matrix counts toward the budget
+        (_MIXED_COST_DISTANCES, {_AXIS_0: "full_matrix"}, 2, ["full_matrix", "lazy", "full_matrix"]),
+        # a 16-bit matrix takes half of the memory of a 32-bit one
+        (_MIXED_COST_DISTANCES, {_AXIS_0: "full_matrix_16bit"}, 2.4, ["full_matrix_16bit", "lazy", "full_matrix"]),
+        (
+            _MIXED_COST_DISTANCES,
+            {_AXIS_0: "full_matrix_16bit"},
+            2.5,
+            ["full_matrix_16bit", "full_matrix", "full_matrix"],
+        ),
+        # an explicit matrix may exceed the budget, which leaves nothing for the distances under AUTO
+        (_MIXED_COST_DISTANCES, {_AXIS_0: "full_matrix"}, 0.8, ["full_matrix", "lazy", "lazy"]),
     ],
 )
 def test_auto_gives_the_full_matrices_that_fit_to_the_distances_most_expensive_to_compute(
-    metrics: list[DistanceMetric], n_matrices_in_budget: int, expected: list[str]
+    metrics: list[DistanceMetric],
+    per_distance: dict[DistanceMetric, str],
+    n_matrices_in_budget: float,
+    expected: list[str],
 ):
-    """When only some full matrices fit the memory budget, the costliest distances get them and the rest stay lazy."""
+    """The costliest distances under AUTO get the full matrices that fit beside the explicitly chosen ones."""
     # --- arrange ----------------------
     total_memory_bytes = (
         int(n_matrices_in_budget * data_matrix_bytes((50_000, 50_000), np.float32) / AUTO_MEMORY_FRACTION) + GIB
     )
+    storage_type_by_metric = {metric: DistanceStorageType(value) for metric, value in per_distance.items()}
 
     # --- act --------------------------
-    plan = _decide_over_vectors(metrics, DistanceStorageType.AUTO, _vectors(n=50_000, d=2), total_memory_bytes)
+    plan = _decide_over_vectors(
+        metrics,
+        DistanceStorageType.AUTO,
+        _vectors(n=50_000, d=2),
+        total_memory_bytes,
+        per_distance=storage_type_by_metric,
+    )
 
     # --- assert -----------------------
     assert _storage_types(plan) == expected
@@ -251,41 +276,6 @@ def test_per_distance_sets_the_storage_type_of_the_distances_that_it_names(
         DistanceStorageType(storage_type),
         total_memory_bytes=None,
         per_distance=storage_type_by_metric,
-    )
-
-    # --- assert -----------------------
-    assert _storage_types(plan) == expected
-
-
-@pytest.mark.parametrize(
-    "axis_storage_type, n_matrices_in_budget, expected",
-    [
-        # the axis distance is lazy, so the budget of 2 matrices goes to the other 2 distances
-        ("lazy", 2, ["lazy", "full_matrix", "full_matrix"]),
-        ("full_matrix", 2, ["full_matrix", "lazy", "full_matrix"]),
-        # a 16-bit matrix takes half of the memory of a 32-bit one
-        ("full_matrix_16bit", 2.4, ["full_matrix_16bit", "lazy", "full_matrix"]),
-        ("full_matrix_16bit", 2.5, ["full_matrix_16bit", "full_matrix", "full_matrix"]),
-        # an explicit matrix may exceed the budget, which leaves nothing for the distances under AUTO
-        ("full_matrix", 0.8, ["full_matrix", "lazy", "lazy"]),
-    ],
-)
-def test_explicitly_chosen_matrices_count_toward_the_memory_that_auto_may_use(
-    axis_storage_type: str, n_matrices_in_budget: float, expected: list[str]
-):
-    """AUTO adds full matrices only while they fit in its memory budget together with the explicitly chosen ones."""
-    # --- arrange ----------------------
-    # the extra byte makes sure that rounding never leaves the budget just short of the intended number of matrices
-    matrix_bytes = data_matrix_bytes((50_000, 50_000), np.float32)
-    total_memory_bytes = int(n_matrices_in_budget * matrix_bytes / AUTO_MEMORY_FRACTION) + 1
-
-    # --- act --------------------------
-    plan = _decide_over_vectors(
-        _MIXED_COST_DISTANCES,
-        DistanceStorageType.AUTO,
-        _vectors(n=50_000, d=2),
-        total_memory_bytes,
-        per_distance={DistanceMetric.along_axis(0): DistanceStorageType(axis_storage_type)},
     )
 
     # --- assert -----------------------

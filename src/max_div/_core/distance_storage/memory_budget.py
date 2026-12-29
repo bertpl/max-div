@@ -7,10 +7,10 @@ import numpy as np
 from numpy.typing import DTypeLike
 
 # AUTO adds a full matrix only if the full matrices of the solve then take at most this fraction of *total*
-# physical RAM together.  The matrices that the user chose explicitly count too.
+# physical RAM together.  Explicitly chosen matrices count too.
 #
-# Total is cheap and stable to probe, unlike available memory, which fluctuates and is awkward to read on some
-# platforms; the fraction leaves the other half for the machine load the probe deliberately ignores.
+# Total RAM is cheap and stable to probe, unlike available memory, which fluctuates and is awkward to read on some
+# platforms; the fraction leaves the other half for the machine load that the probe deliberately ignores.
 #
 # Overshooting would page — worse than the foregone speedup — while undershooting only loses the
 # full matrix for problems just above the threshold, where the user can pin `FULL_MATRIX` explicitly.

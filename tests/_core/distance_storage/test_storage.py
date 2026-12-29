@@ -43,18 +43,17 @@ def test_summary_groups_labels_by_storage_type(per_store, expected):
 # ==================================================================================================
 #  DistanceStorageChoice
 # ==================================================================================================
-def _declared_spec(metric: DistanceMetric) -> VectorDistanceSpec:
-    """Return the declared spec of the distances under `metric`, over the user's vectors as given."""
-    return VectorDistanceSpec(matrix_id=0, metric=metric, is_matrix_preprocessed=False)
+_L2_SPEC = VectorDistanceSpec(matrix_id=0, metric=DistanceMetric.l2_euclidean(), is_matrix_preprocessed=False)
+_COSINE_SPEC = VectorDistanceSpec(matrix_id=0, metric=DistanceMetric.cosine(), is_matrix_preprocessed=False)
 
 
 def test_storage_types_of_follows_the_order_of_the_declared_specs():
-    """Each spec gets the storage type of its metric in `per_distance`, or `storage_type` when it is not named."""
+    """Each spec gets its metric's storage type in `per_distance`, or the default one if the metric is not named."""
     # --- arrange ----------------------
     choice = DistanceStorageChoice(
         DistanceStorageType.FULL_MATRIX_16BIT, per_distance={DistanceMetric.cosine(): DistanceStorageType.LAZY}
     )
-    specs = [_declared_spec(DistanceMetric.cosine()), _declared_spec(DistanceMetric.l2_euclidean())]
+    specs = [_COSINE_SPEC, _L2_SPEC]
 
     # --- act / assert -----------------
     assert choice.storage_types_of(specs) == [DistanceStorageType.LAZY, DistanceStorageType.FULL_MATRIX_16BIT]
@@ -64,7 +63,7 @@ def test_storage_types_of_follows_the_order_of_the_declared_specs():
     "specs, message",
     [
         (
-            [_declared_spec(DistanceMetric.l2_euclidean()), _declared_spec(DistanceMetric.cosine())],
+            [_L2_SPEC, _COSINE_SPEC],
             "per_distance names metrics that this solve does not use: L1, axis 1. Its distances are: L2, cosine.",
         ),
         # the distances of a distance-input problem have no metric, so `per_distance` cannot name them

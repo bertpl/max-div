@@ -114,15 +114,16 @@ class SolverBuilderBase:
     ) -> Self:
         """Set how pairwise distances are stored during search (default: DistanceStorageType.AUTO).
 
-        A later call replaces both `storage_type` and `per_distance`, also when it leaves out `per_distance`.
+        A later call replaces the whole choice: if it leaves out `per_distance`, the earlier `per_distance` is dropped.
 
         Args:
             storage_type: the storage type of every distance that `per_distance` does not name.
             per_distance: maps a distance metric to the storage type of its distances, for a solve that uses
-                several distance metrics. `build()` raises a `ValueError` for a metric that the solve does not use.
+                several distance metrics. `build()` raises a `ValueError` for a metric that the solve does not
+                use, and for any metric on a problem built via `from_distances`, whose distances have no metric.
         """
         self._distance_storage_choice = DistanceStorageChoice(
-            storage_type, per_distance=dict(per_distance) if per_distance is not None else {}
+            storage_type, per_distance=per_distance if per_distance is not None else {}
         )
         return self
 
@@ -228,9 +229,11 @@ class SolverBuilderBase:
                 the user's vectors, as a parallel solve does into shared memory.
 
         Raises:
-            ValueError: If `DistanceStoragePlan.decide` rejects a storage type for this problem, or a
-                `per_distance` metric that the solve does not use, or finds that the data matrices do not
-                fit in physical memory.
+            ValueError: If `DistanceStoragePlan.decide` finds any of these:
+
+                - a storage type that is not available for this problem;
+                - a `per_distance` metric that the solve does not use;
+                - data matrices that do not fit in physical memory.
         """
         return DistanceStoragePlan.decide(
             self._determine_diversity_objectives(),

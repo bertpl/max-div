@@ -808,9 +808,10 @@ def test_a_solve_over_16_bit_distances_selects_the_same_items_when_the_format_ho
 
 @pytest.mark.parametrize("is_parallel", [False, True], ids=["single", "parallel"])
 def test_a_solve_with_a_storage_type_per_distance_selects_what_one_with_full_matrices_selects(is_parallel: bool):
-    """With 1 distance in 16 bits and 1 lazy, a seeded solve makes the same choices as with 32-bit matrices."""
+    """A seeded solve with one 16-bit distance and one lazy distance selects the same items as with 32-bit matrices."""
     # --- arrange ----------------------
-    # both distances between whole numbers up to 1,000 are whole numbers below 4,096, which 16 bits hold exactly
+    # the coordinates are whole numbers below 1,000, so every L1 and Chebyshev distance is a whole number below
+    # 4,096, which 16 bits hold exactly
     vectors = np.random.default_rng(13).integers(0, 1000, (100, 3)).astype(np.float32)
     l1, linf = DistanceMetric.l1_manhattan(), DistanceMetric.linf_chebyshev()
     hybrid = HybridDiversityMetric.geomean_of(

@@ -87,14 +87,13 @@ class DistanceStoragePlan:
     @staticmethod
     def _decide_storage_types(
         declared_specs: Sequence[DistanceSpec],
-        user_chosen_storage_types: Sequence[DistanceStorageType],
+        distance_storage_choice: DistanceStorageChoice,
         user_matrix_shape: tuple[int, ...],
         total_memory_bytes: int | None,
     ) -> list[DistanceStorageType]:
         """Return the storage type of each declared spec, choosing full matrix or lazy for each vector spec under AUTO.
 
-        `user_chosen_storage_types` holds the user's choice for each spec of `declared_specs`, in the same order,
-        possibly AUTO. An explicit choice for a vector spec is kept.
+        An explicit choice for a vector spec is kept.
 
         A full-matrix spec reads distances that exist already, so it is stored as a 32-bit full matrix,
         unless the user explicitly chose the 16-bit storage type.
@@ -102,38 +101,28 @@ class DistanceStoragePlan:
         The distances of a vector spec are computed from the vectors and never seen by the
         user, so for the vector specs under AUTO:
 
-        - the full matrices that the user chose explicitly count toward a budget of `AUTO_MEMORY_FRACTION` of
-          the total RAM; as many vector specs under AUTO as fit in the rest get a full matrix, and the others
-          compute their distances on demand;
+        - explicitly chosen full matrices count toward a budget of `AUTO_MEMORY_FRACTION` of the total RAM; as
+          many vector specs under AUTO as fit in the remaining budget get a full matrix, and the others compute
+          their distances on demand;
         - a full matrix is faster to read than any distance is to compute, so the full matrices go
           to the specs whose distances are most expensive to compute
           (`DistanceMetric.estimated_lazy_cost_ns`), and among equal estimates to the spec that comes
           earlier in `declared_specs`;
         - when the total RAM is unknown, every vector spec under AUTO is lazy, because a lazy store allocates
           no full matrix that could exceed RAM.
-
-        Raises:
-            ValueError: For the LAZY storage type when no objective reads a vector distance spec (a
-                distance-input problem), which leaves no vectors to compute distances from.
         """
-        has_vectors = any(isinstance(spec, VectorDistanceSpec) for spec in declared_specs)
-        if DistanceStorageType.LAZY in user_chosen_storage_types and not has_vectors:
-            raise ValueError(
-                "Lazy distance storage computes distances from vectors, which a distance-input "
-                "problem does not have; choose FULL_MATRIX, or construct the problem from vectors."
-            )
-
         # --- explicit choices -------------------
-        storage_types = list(user_chosen_storage_types)
+        storage_types = distance_storage_choice.storage_types_of(declared_specs)
         lazy_cost_by_auto_spec_index: dict[int, float] = {}
         for i, spec in enumerate(declared_specs):
             if isinstance(spec, VectorDistanceSpec):
                 if storage_types[i] == DistanceStorageType.AUTO:
                     lazy_cost_by_auto_spec_index[i] = spec.metric.estimated_lazy_cost_ns(user_matrix_shape[1])
             elif storage_types[i] != DistanceStorageType.FULL_MATRIX_16BIT:
+                # these distances exist already, so AUTO gives a full matrix here whatever the RAM
                 storage_types[i] = DistanceStorageType.FULL_MATRIX
 
-        # --- how many under AUTO fit ------------
+        # --- how many AUTO specs fit ------------
         if total_memory_bytes is None:
             max_n_auto_full_matrices = 0
         else:
@@ -227,7 +216,7 @@ class DistanceStoragePlan:
         cls,
         declared_objectives: Sequence[DiversityObjective],
         user_data_matrix_producer: DataMatrixProducer,
-        storage_choice: DistanceStorageChoice,
+        distance_storage_choice: DistanceStorageChoice,
         total_memory_bytes: int | None,
         are_adopted_arrays_copied: bool,
     ) -> "DistanceStoragePlan":
@@ -258,7 +247,7 @@ class DistanceStoragePlan:
                 distance spec is preprocessed.
             user_data_matrix_producer: the producer of the user's data matrix, `USER_MATRIX_ID`; for a
                 vector problem, an `AdoptingDataMatrixProducer` of the vectors.
-            storage_choice: the storage types that the user chose for the distances of the solve.
+            distance_storage_choice: the user's storage types, possibly AUTO.
             total_memory_bytes: the total physical RAM of the machine, or None when it is unknown.
             are_adopted_arrays_copied: whether the data matrices are produced through an allocator
                 that copies the arrays that already exist, such as the user's vectors, as a parallel
@@ -268,7 +257,7 @@ class DistanceStoragePlan:
         Raises:
             ValueError: If any of these holds:
 
-                - the storage choice names a metric that the solve does not use;
+                - the distance storage choice names a metric that the solve does not use;
                 - the storage type is LAZY, and no objective reads a vector distance spec (a distance-input
                   problem);
                 - the storage type is 16-bit, and the solve would read the user's own distance matrix without
@@ -284,10 +273,7 @@ class DistanceStoragePlan:
             dict.fromkeys(spec for objective in declared_objectives for spec in objective.distinct_distance_specs())
         )
         storage_types = cls._decide_storage_types(
-            declared_specs,
-            storage_choice.storage_types_of(declared_specs),
-            user_data_matrix_producer.shape,
-            total_memory_bytes,
+            declared_specs, distance_storage_choice, user_data_matrix_producer.shape, total_memory_bytes
         )
 
         # --- resolve each spec ------------------
