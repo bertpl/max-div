@@ -60,7 +60,7 @@ def test_best_rejects_an_empty_result_list():
     ],
 )
 def test_a_failure_from_an_exit_code_says_what_happened_to_the_process(exit_code: int, expected_error: str):
-    """A failure counts as killed only for exit code -9, and only then does the raised error name a likely cause."""
+    """The error says what happened to the process, and names a likely cause only for exit code -9."""
     # --- arrange / act ----------------
     failure = WorkerFailure.from_exit_code(worker_index=3, exit_code=exit_code)
     with pytest.raises(ValueError, match="every worker failed") as exc_info:
@@ -68,6 +68,5 @@ def test_a_failure_from_an_exit_code_says_what_happened_to_the_process(exit_code
 
     # --- assert -----------------------
     assert failure.error == expected_error
-    assert failure.was_killed == (exit_code == -9)
     assert f"Worker 3's failure:\n{expected_error}" in str(exc_info.value)
-    assert ("memory ran out" in str(exc_info.value)) == failure.was_killed
+    assert ("memory ran out" in str(exc_info.value)) == (exit_code == -9)

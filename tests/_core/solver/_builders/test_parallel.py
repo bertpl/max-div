@@ -602,15 +602,15 @@ class _FailingConfig:
 
 
 @dataclass(frozen=True)
-class _StoppingConfig:
+class _ProcessEndingConfig:
     """A picklable stand-in for a SolverConfig that ends the worker's process before the worker can report."""
 
-    is_killed: bool
+    uses_sigkill: bool
     seed: int = 99
 
     def build_solver(self, data_matrix_reader) -> None:
-        """End this process: with SIGKILL when `is_killed` is set, otherwise with exit code 1."""
-        if self.is_killed:
+        """End this process: with SIGKILL when `uses_sigkill` is set, otherwise with exit code 1."""
+        if self.uses_sigkill:
             os.kill(os.getpid(), signal.SIGKILL)
         else:
             os._exit(1)
@@ -621,19 +621,19 @@ class _StoppingConfig:
     [
         (_FailingConfig(), "worker(s) 1 (RuntimeError('boom: deliberately failing worker'))."),
         (
-            _StoppingConfig(is_killed=True),
+            _ProcessEndingConfig(uses_sigkill=True),
             "worker(s) 1 (process was killed by the OS (exit code -9) and hence didn't return a result). "
             "The OS may have done this because memory ran out.",
         ),
         (
-            _StoppingConfig(is_killed=False),
+            _ProcessEndingConfig(uses_sigkill=False),
             "worker(s) 1 (process stopped unexpectedly (exit code 1) and hence didn't return a result).",
         ),
     ],
     ids=["raised", "killed", "exited"],
 )
 def test_a_partially_failed_parallel_solve_warns_and_returns(
-    failing_config: _FailingConfig | _StoppingConfig, expected: str
+    failing_config: _FailingConfig | _ProcessEndingConfig, expected: str
 ):
     """A worker without a result yields a warning that says why, and the best result of the others comes back."""
     # --- arrange ----------------------

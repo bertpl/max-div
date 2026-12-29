@@ -68,12 +68,14 @@ def run_workers(
         `(results, failures)`, each in worker order, not arrival order, so the caller sees the
         same lists whichever worker happens to finish first.
 
-        Each worker is in 1 of the 2 lists: a worker whose solve raises reports a `WorkerFailure`,
-        and one whose process stops without reporting anything, such as when the OS kills it, gets a
-        `WorkerFailure` with its exit code.
+        Each worker is in 1 of the 2 lists.  A worker without a result gets a `WorkerFailure` in 1 of 2 ways:
 
-        After either kind of failure, the barrier of the worker's exchange partition is broken, so
-        the other workers of that partition finish their budget without exchanging.
+        - If its solve raises, the worker reports the `WorkerFailure` itself.
+        - If its process stops without reporting anything, such as when the OS kills it, this function
+          adds a `WorkerFailure` with the exit code of the process.
+
+        After either kind of failure, the workers that could exchange solutions with the failed worker
+        finish their budget without exchanging.
 
     Raises:
         ValueError: If the coordinator count does not match the worker count.
@@ -195,7 +197,8 @@ class _WorkerReportHandler:
     def drain(self, messages: Queue, workers: Sequence[BaseProcess]) -> None:
         """Handle messages until every worker has reported (a result or a failure) or none is left alive.
 
-        Then add a failure for each worker that stopped without reporting.
+        When no message arrives within the poll interval, mark each worker that stopped without a result as
+        lost. After the last message, add a failure for each worker that stopped without reporting.
         """
         while len(self.results) + len(self.failures) < len(workers):
             try:
@@ -254,7 +257,7 @@ class _WorkerReportHandler:
         indices_with_report = {report.worker_index for report in (*self.results, *self.failures)}
         for index, worker in enumerate(workers):
             if index not in indices_with_report:
-                self.failures.append(WorkerFailure.from_exit_code(worker_index=index, exit_code=worker.exitcode))
+                self.handle(WorkerFailure.from_exit_code(worker_index=index, exit_code=worker.exitcode))
 
     def _mark_lost_and_break_barrier(self, worker_index: int) -> None:
         """Tell the view about a lost worker and break its partition's barrier, once per worker."""

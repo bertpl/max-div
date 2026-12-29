@@ -216,6 +216,7 @@ class _StubWorker:
     """A stub worker stands in for a worker process, with a fixed liveness and exit code."""
 
     def __init__(self, alive: bool, exitcode: int | None = None) -> None:
+        """Fix the liveness and the exit code; `exitcode` has the same name as on a real worker process."""
         self._alive = alive
         self.exitcode = exitcode
 
@@ -224,7 +225,7 @@ class _StubWorker:
 
 
 def test_drain_collects_in_flight_results_of_dead_workers_and_adds_a_failure_for_the_others():
-    """A result still in the queue after its worker exited counts; a worker that sent nothing becomes a failure."""
+    """A result still in the queue after its worker exited is collected; a worker that sent nothing gets a failure."""
     # --- arrange ----------------------
     builder = _builder()
     distance_storage_plan, config = builder.prepare_storage_and_config()
@@ -265,6 +266,22 @@ def test_a_dead_worker_is_marked_lost_once_and_its_barrier_broken(has_view: bool
     assert coordinators[0].snapshot_exchanger._barrier.broken  # the surviving worker no longer waits for it
 
 
+def test_a_worker_that_stops_after_the_last_check_for_dead_workers_is_marked_lost_too(monkeypatch):
+    """The failure that `drain` adds at the end also breaks the barrier, when no earlier check noticed the worker."""
+    # --- arrange ----------------------
+    _, config = _builder().prepare_storage_and_config()
+    coordinators = _coordinators(config, [1])
+    report_handler = _WorkerReportHandler([coordinator.snapshot_exchanger for coordinator in coordinators], view=None)
+    monkeypatch.setattr(report_handler, "notice_dead_workers", lambda workers: None)
+
+    # --- act --------------------------
+    report_handler.drain(queue.Queue(), [_StubWorker(alive=False, exitcode=1)])
+
+    # --- assert -----------------------
+    assert report_handler.failures == [WorkerFailure.from_exit_code(worker_index=0, exit_code=1)]
+    assert report_handler.lost_worker_indices == {0}
+
+
 @dataclass(frozen=True)
 class _FailingConfig:
     """A picklable stand-in for a SolverConfig whose solver construction raises inside the worker."""
@@ -276,7 +293,7 @@ class _FailingConfig:
 
 
 @dataclass(frozen=True)
-class _KillingConfig:
+class _ProcessKillingConfig:
     """A picklable stand-in for a SolverConfig whose solver construction kills the worker's process."""
 
     seed: int = 0
@@ -310,7 +327,7 @@ def test_a_failing_worker_is_reported_with_its_traceback(group_sizes: list[int])
 
 
 @pytest.mark.parametrize(
-    "config_class, expected", [(_FailingConfig, "boom"), (_KillingConfig, "killed by the OS (exit code -9)")]
+    "config_class, expected", [(_FailingConfig, "boom"), (_ProcessKillingConfig, "killed by the OS (exit code -9)")]
 )
 def test_all_workers_failing_raises_with_the_cause_of_the_first_failure(config_class: type, expected: str):
     """When no worker returns a result, `WorkerResult.best` raises, and the error says why the first worker failed."""
