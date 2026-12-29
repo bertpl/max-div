@@ -3,6 +3,7 @@ import pytest
 
 from max_div._core.solver._duration import Elapsed
 from max_div._core.solver._parallel import WorkerResult
+from max_div._core.solver._parallel._result import WorkerFailure
 from max_div._core.solver._score import Score
 from max_div._core.solver._score_checkpoint import ScoreCheckpoint
 from max_div._core.solver._solution import MaxDivSolution
@@ -49,3 +50,24 @@ def test_best_rejects_an_empty_result_list():
     # --- arrange / act / assert -------
     with pytest.raises(ValueError, match="every worker failed"):
         WorkerResult.best([])
+
+
+@pytest.mark.parametrize(
+    "exit_code, what_happened",
+    [
+        (-9, "process was killed by the OS (exit code -9) and hence didn't return a result"),
+        (1, "process stopped unexpectedly (exit code 1) and hence didn't return a result"),
+    ],
+)
+def test_a_failure_from_an_exit_code_says_what_happened_to_the_process(exit_code: int, what_happened: str):
+    """Only the exit code of a killed process counts as killed, and only then the raised error names a likely cause."""
+    # --- arrange / act ----------------
+    failure = WorkerFailure.from_exit_code(3, exit_code)
+    with pytest.raises(ValueError, match="every worker failed") as exc_info:
+        WorkerResult.best([], [failure])
+
+    # --- assert -----------------------
+    assert failure.error == what_happened
+    assert failure.was_killed == (exit_code == -9)
+    assert f"Worker 3's failure:\n{what_happened}" in str(exc_info.value)
+    assert ("memory ran out" in str(exc_info.value)) == failure.was_killed

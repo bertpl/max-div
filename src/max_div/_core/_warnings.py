@@ -31,7 +31,7 @@ class DistanceStorageWarning(MaxDivWarning):
 
 
 class ParallelSolvingWarning(MaxDivWarning):
-    """Solving in parallel was configured in a way that cannot help, or that runs more workers than there are cores."""
+    """Workers of a parallel solve were lost, or its configuration cannot help or has more workers than cores."""
 
 
 class SolverBudgetWarning(MaxDivWarning):
