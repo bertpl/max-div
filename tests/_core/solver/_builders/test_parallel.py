@@ -623,7 +623,7 @@ class _ProcessEndingConfig:
         (
             _ProcessEndingConfig(uses_sigkill=True),
             "worker(s) 1 (process was killed by the OS (exit code -9) and hence didn't return a result). "
-            "The OS may have done this because memory ran out.",
+            "The OS may have killed a worker because memory ran out.",
         ),
         (
             _ProcessEndingConfig(uses_sigkill=False),

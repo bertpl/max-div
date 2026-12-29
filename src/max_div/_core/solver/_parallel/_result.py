@@ -38,7 +38,7 @@ class WorkerFailure:
     """
 
     # Linux kills a process with SIGKILL when memory runs out, so a lack of memory is the likely cause.
-    LIKELY_CAUSE_OF_SIGKILL: ClassVar[str] = "The OS may have done this because memory ran out."
+    LIKELY_CAUSE_OF_SIGKILL: ClassVar[str] = "The OS may have killed a worker because memory ran out."
 
     worker_index: int
     error: str
