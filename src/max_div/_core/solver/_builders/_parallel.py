@@ -156,6 +156,7 @@ class ParallelMaxDivSolverBuilder(SolverBuilderBase):
                 - no workers were configured;
                 - `with_initial_selection` was combined with a `WorkerConfig` that sets its own
                   `init_strategy`;
+                - `with_distance_storage` was given a `per_distance` metric that the solve does not use;
                 - the storage type is LAZY on a distance-input problem;
                 - the data matrices cannot fit in physical memory at all.
         """

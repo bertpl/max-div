@@ -33,7 +33,6 @@ import numpy as np
 from max_div._core._warnings import DistanceStorageWarning, warn_at_first_frame_outside_max_div
 from max_div._core.metrics import DiversityObjective
 from max_div._core.metrics._distance import (
-    DistanceMetric,
     DistanceSpec,
     FullMatrixDistanceSpec,
     VectorDistanceSpec,
@@ -48,7 +47,7 @@ from .data_matrix_producer import (
     DataMatrixProducer,
 )
 from .memory_budget import AUTO_MEMORY_FRACTION, WARNING_MEMORY_FRACTION, data_matrix_bytes
-from .storage import DistanceStorageType, DistanceStorageTypes
+from .storage import DistanceStorageChoice, DistanceStorageType, DistanceStorageTypes
 
 # The user's data matrix, the vectors or the given distances of a problem, has this matrix id.
 USER_MATRIX_ID = 0
@@ -86,38 +85,16 @@ class DistanceStoragePlan:
     #  Helpers
     # --------------------------------------------------------------------------
     @staticmethod
-    def _chosen_storage_types(
-        declared_specs: Sequence[DistanceSpec],
-        storage_type: DistanceStorageType,
-        per_distance: Mapping[DistanceMetric, DistanceStorageType],
-    ) -> list[DistanceStorageType]:
-        """Return the storage type that the user chose for each declared spec, possibly AUTO.
-
-        Raises:
-            ValueError: If `per_distance` names a metric that no declared spec computes its distances with.
-        """
-        used_metrics = {spec.metric for spec in declared_specs if isinstance(spec, VectorDistanceSpec)}
-        unused_labels = [metric.label for metric in per_distance if metric not in used_metrics]
-        if unused_labels:
-            raise ValueError(
-                f"per_distance names metrics that this solve does not use: {', '.join(unused_labels)}. "
-                f"Its distances are: {', '.join(spec.label for spec in declared_specs)}."
-            )
-        return [
-            per_distance.get(spec.metric, storage_type) if isinstance(spec, VectorDistanceSpec) else storage_type
-            for spec in declared_specs
-        ]
-
-    @staticmethod
     def _decide_storage_types(
         declared_specs: Sequence[DistanceSpec],
-        chosen_storage_types: Sequence[DistanceStorageType],
+        user_chosen_storage_types: Sequence[DistanceStorageType],
         user_matrix_shape: tuple[int, ...],
         total_memory_bytes: int | None,
     ) -> list[DistanceStorageType]:
         """Return the storage type of each declared spec, choosing full matrix or lazy for each vector spec under AUTO.
 
-        An explicit choice for a vector spec is kept.
+        `user_chosen_storage_types` holds the user's choice for each spec of `declared_specs`, in the same order,
+        possibly AUTO. An explicit choice for a vector spec is kept.
 
         A full-matrix spec reads distances that exist already, so it is stored as a 32-bit full matrix,
         unless the user explicitly chose the 16-bit storage type.
@@ -125,55 +102,61 @@ class DistanceStoragePlan:
         The distances of a vector spec are computed from the vectors and never seen by the
         user, so for the vector specs under AUTO:
 
-        - as many of them get a full matrix as fit in `AUTO_MEMORY_FRACTION` of the total RAM, together with
-          the full matrices that the user chose explicitly; the others compute their distances on demand;
+        - the full matrices that the user chose explicitly count toward a budget of `AUTO_MEMORY_FRACTION` of
+          the total RAM; as many vector specs under AUTO as fit in the rest get a full matrix, and the others
+          compute their distances on demand;
         - a full matrix is faster to read than any distance is to compute, so the full matrices go
           to the specs whose distances are most expensive to compute
           (`DistanceMetric.estimated_lazy_cost_ns`), and among equal estimates to the spec that comes
           earlier in `declared_specs`;
-        - when the total RAM is unknown, they are all lazy, because a lazy store allocates no
-          full matrix that could exceed RAM.
+        - when the total RAM is unknown, every vector spec under AUTO is lazy, because a lazy store allocates
+          no full matrix that could exceed RAM.
 
         Raises:
             ValueError: For the LAZY storage type when no objective reads a vector distance spec (a
                 distance-input problem), which leaves no vectors to compute distances from.
         """
         has_vectors = any(isinstance(spec, VectorDistanceSpec) for spec in declared_specs)
-        if DistanceStorageType.LAZY in chosen_storage_types and not has_vectors:
+        if DistanceStorageType.LAZY in user_chosen_storage_types and not has_vectors:
             raise ValueError(
                 "Lazy distance storage computes distances from vectors, which a distance-input "
                 "problem does not have; choose FULL_MATRIX, or construct the problem from vectors."
             )
 
         # --- explicit choices -------------------
-        storage_types = list(chosen_storage_types)
-        cost_by_auto_index: dict[int, float] = {}
+        storage_types = list(user_chosen_storage_types)
+        lazy_cost_by_auto_spec_index: dict[int, float] = {}
         for i, spec in enumerate(declared_specs):
             if isinstance(spec, VectorDistanceSpec):
                 if storage_types[i] == DistanceStorageType.AUTO:
-                    cost_by_auto_index[i] = spec.metric.estimated_lazy_cost_ns(user_matrix_shape[1])
+                    lazy_cost_by_auto_spec_index[i] = spec.metric.estimated_lazy_cost_ns(user_matrix_shape[1])
             elif storage_types[i] != DistanceStorageType.FULL_MATRIX_16BIT:
                 storage_types[i] = DistanceStorageType.FULL_MATRIX
 
-        # --- how many get a full matrix ---------
+        # --- how many under AUTO fit ------------
         if total_memory_bytes is None:
-            n_full_matrices = 0
+            max_n_auto_full_matrices = 0
         else:
             n = user_matrix_shape[0]
-            bytes_per_matrix = {
+            matrix_bytes_by_storage_type = {
                 DistanceStorageType.FULL_MATRIX: data_matrix_bytes((n, n), np.float32),
                 DistanceStorageType.FULL_MATRIX_16BIT: data_matrix_bytes((n, n), np.uint16),
             }
-            bytes_of_chosen_matrices = sum(bytes_per_matrix.get(storage_type, 0) for storage_type in storage_types)
-            budget_bytes = max(0, total_memory_bytes * AUTO_MEMORY_FRACTION - bytes_of_chosen_matrices)
-            n_full_matrices = int(budget_bytes // bytes_per_matrix[DistanceStorageType.FULL_MATRIX])
+            bytes_of_chosen_matrices = sum(
+                matrix_bytes_by_storage_type.get(storage_type, 0) for storage_type in storage_types
+            )
+            # the explicitly chosen matrices can exceed the budget; a negative count would make the slices below wrong
+            remaining_budget_bytes = max(0, total_memory_bytes * AUTO_MEMORY_FRACTION - bytes_of_chosen_matrices)
+            max_n_auto_full_matrices = int(
+                remaining_budget_bytes // matrix_bytes_by_storage_type[DistanceStorageType.FULL_MATRIX]
+            )
 
         # --- which ones -------------------------
         # sorted() is stable, so among equal estimates the spec earlier in `declared_specs` comes first
-        auto_indices = sorted(cost_by_auto_index, key=lambda i: -cost_by_auto_index[i])
-        for i in auto_indices[:n_full_matrices]:
+        auto_spec_indices = sorted(lazy_cost_by_auto_spec_index, key=lambda i: -lazy_cost_by_auto_spec_index[i])
+        for i in auto_spec_indices[:max_n_auto_full_matrices]:
             storage_types[i] = DistanceStorageType.FULL_MATRIX
-        for i in auto_indices[n_full_matrices:]:
+        for i in auto_spec_indices[max_n_auto_full_matrices:]:
             storage_types[i] = DistanceStorageType.LAZY
         return storage_types
 
@@ -244,8 +227,7 @@ class DistanceStoragePlan:
         cls,
         declared_objectives: Sequence[DiversityObjective],
         user_data_matrix_producer: DataMatrixProducer,
-        storage_type: DistanceStorageType,
-        per_distance: Mapping[DistanceMetric, DistanceStorageType],
+        storage_choice: DistanceStorageChoice,
         total_memory_bytes: int | None,
         are_adopted_arrays_copied: bool,
     ) -> "DistanceStoragePlan":
@@ -276,10 +258,7 @@ class DistanceStoragePlan:
                 distance spec is preprocessed.
             user_data_matrix_producer: the producer of the user's data matrix, `USER_MATRIX_ID`; for a
                 vector problem, an `AdoptingDataMatrixProducer` of the vectors.
-            storage_type: the user's choice of storage type, possibly AUTO, for every distance that
-                `per_distance` does not name.
-            per_distance: the user's choice of storage type, possibly AUTO, for single distances, by their
-                distance metric.
+            storage_choice: the storage types that the user chose for the distances of the solve.
             total_memory_bytes: the total physical RAM of the machine, or None when it is unknown.
             are_adopted_arrays_copied: whether the data matrices are produced through an allocator
                 that copies the arrays that already exist, such as the user's vectors, as a parallel
@@ -289,7 +268,7 @@ class DistanceStoragePlan:
         Raises:
             ValueError: If any of these holds:
 
-                - `per_distance` names a metric that the solve does not use;
+                - the storage choice names a metric that the solve does not use;
                 - the storage type is LAZY, and no objective reads a vector distance spec (a distance-input
                   problem);
                 - the storage type is 16-bit, and the solve would read the user's own distance matrix without
@@ -306,7 +285,7 @@ class DistanceStoragePlan:
         )
         storage_types = cls._decide_storage_types(
             declared_specs,
-            cls._chosen_storage_types(declared_specs, storage_type, per_distance),
+            storage_choice.storage_types_of(declared_specs),
             user_data_matrix_producer.shape,
             total_memory_bytes,
         )

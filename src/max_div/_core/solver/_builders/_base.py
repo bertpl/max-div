@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Self
 from numpy.typing import ArrayLike
 
 from max_div._core.distance_storage import (
+    DistanceStorageChoice,
     DistanceStoragePlan,
     DistanceStorageType,
     total_physical_memory_bytes,
@@ -62,8 +63,7 @@ class SolverBuilderBase:
         self._custom_diversity_tie_breakers: list[DiversityObjective] | None = None  # None → the defaults
         self._seed = 42
         self._constraint_penalty: ConstraintPenalty = ConstraintPenalty.LINEAR
-        self._distance_storage_type: DistanceStorageType = DistanceStorageType.AUTO
-        self._per_distance_storage_types: dict[DistanceMetric, DistanceStorageType] = {}
+        self._distance_storage_choice = DistanceStorageChoice()
         self._e2e_enabled: bool = False
         self._target_duration: TargetDuration | None = None
         self._intermediate_selections_enabled: bool = False
@@ -114,15 +114,16 @@ class SolverBuilderBase:
     ) -> Self:
         """Set how pairwise distances are stored during search (default: DistanceStorageType.AUTO).
 
-        A later call replaces both settings.
+        A later call replaces both `storage_type` and `per_distance`, also when it leaves out `per_distance`.
 
         Args:
             storage_type: the storage type of every distance that `per_distance` does not name.
-            per_distance: the storage type of single distances, by their distance metric, for a solve with
-                several distances. `build()` raises a `ValueError` for a metric that the solve does not use.
+            per_distance: maps a distance metric to the storage type of its distances, for a solve that uses
+                several distance metrics. `build()` raises a `ValueError` for a metric that the solve does not use.
         """
-        self._distance_storage_type = storage_type
-        self._per_distance_storage_types = dict(per_distance) if per_distance is not None else {}
+        self._distance_storage_choice = DistanceStorageChoice(
+            storage_type, per_distance=dict(per_distance) if per_distance is not None else {}
+        )
         return self
 
     def with_end_to_end_budget(self, enabled: bool = True) -> Self:
@@ -227,14 +228,14 @@ class SolverBuilderBase:
                 the user's vectors, as a parallel solve does into shared memory.
 
         Raises:
-            ValueError: If `DistanceStoragePlan.decide` rejects the storage type for this problem, or finds
-                that the data matrices do not fit in physical memory.
+            ValueError: If `DistanceStoragePlan.decide` rejects a storage type for this problem, or a
+                `per_distance` metric that the solve does not use, or finds that the data matrices do not
+                fit in physical memory.
         """
         return DistanceStoragePlan.decide(
             self._determine_diversity_objectives(),
             self._problem._user_data_matrix_producer(),  # noqa: SLF001 -- kept off the public API; the builder is its intended caller
-            self._distance_storage_type,
-            self._per_distance_storage_types,
+            self._distance_storage_choice,
             total_physical_memory_bytes(),
             are_adopted_arrays_copied=are_adopted_arrays_copied,
         )

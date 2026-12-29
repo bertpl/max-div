@@ -61,7 +61,7 @@ solver = (
 
 ### A storage type per distance { #storage-type-per-distance }
 
-A solve with a [hybrid diversity metric](diversity.md#hybrid-diversity-metrics) can use several distances. The storage type that you choose applies to all of them, except those that you name in `per_distance`, by their distance metric:
+A solve with a [hybrid diversity metric](diversity.md#hybrid-diversity-metrics) can use several distances. The storage type that you choose applies to all of them, except those that you name in the `per_distance` argument of `with_distance_storage`, by their distance metric:
 
 ```python
 cheap_metric = DistanceMetric.along_axis(0)
@@ -82,10 +82,10 @@ solver = (
 )
 ```
 
-The solution summary then shows `storage=full_matrix_16bit (L2), lazy (axis 0)`. This saves the memory of a matrix for a distance that is cheap to compute.
+The solution summary then shows `storage=full_matrix_16bit (L2), lazy (axis 0)`. Choosing `LAZY` for a distance that is cheap to compute saves the memory of its matrix.
 
-- **Every storage type works in both places,** `AUTO` included. The matrices that you choose explicitly count toward the half of the RAM that `AUTO` may use for the other distances.
-- **Each metric must be one that the solve uses.** Otherwise, `build()` raises a `ValueError` that lists the solve's distances. The distances of a problem built via `from_distances` have no metric, so `per_distance` is not available there.
+- **Every storage type works as the first argument and in `per_distance`,** `AUTO` included. The matrices that you choose explicitly count toward the half of the RAM that `AUTO` may use for the other distances.
+- **Each metric in `per_distance` must be one that the solve uses.** Otherwise, `build()` raises a `ValueError` that lists the solve's distances. The distances of a problem built via `from_distances` have no metric, so `per_distance` is not available there.
 
 ### Distances that you supply
 

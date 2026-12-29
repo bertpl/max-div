@@ -40,7 +40,7 @@ def test_with_initial_selection_rejects_a_selection_that_does_not_fit_when_calle
 def test_a_later_with_distance_storage_call_replaces_the_storage_types_per_distance(
     builder_class: type[SolverBuilderBase],
 ):
-    """A metric that the solve does not use makes the plan raise, until a later call without it replaces the choice."""
+    """A later call without `per_distance` drops the earlier one, so its unused metric no longer raises an error."""
     # --- arrange ----------------------
     builder = builder_class(_problem())
     builder.with_distance_storage(
