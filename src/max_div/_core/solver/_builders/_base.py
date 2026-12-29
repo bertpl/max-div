@@ -24,6 +24,7 @@ from max_div._core.distance_storage import (
     total_physical_memory_bytes,
 )
 from max_div._core.metrics import (
+    DistanceMetric,
     DiversityMetric,
     DiversityObjective,
     DiversityObjectiveSimple,
@@ -34,7 +35,7 @@ from max_div._core.solver._duration import E2eBudget, TargetDuration, TargetTime
 from max_div._core.solver._strategies import InitializationStrategy
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
     from max_div._core.constraints import Constraint
     from max_div._core.solver._strategies._initialization._init_given_selection import InitGivenSelection
@@ -62,6 +63,7 @@ class SolverBuilderBase:
         self._seed = 42
         self._constraint_penalty: ConstraintPenalty = ConstraintPenalty.LINEAR
         self._distance_storage_type: DistanceStorageType = DistanceStorageType.AUTO
+        self._per_distance_storage_types: dict[DistanceMetric, DistanceStorageType] = {}
         self._e2e_enabled: bool = False
         self._target_duration: TargetDuration | None = None
         self._intermediate_selections_enabled: bool = False
@@ -104,9 +106,23 @@ class SolverBuilderBase:
         self._constraint_penalty = penalty
         return self
 
-    def with_distance_storage(self, storage_type: DistanceStorageType) -> Self:
-        """Set how pairwise distances are stored during search (default: DistanceStorageType.AUTO)."""
+    def with_distance_storage(
+        self,
+        storage_type: DistanceStorageType,
+        *,
+        per_distance: "Mapping[DistanceMetric, DistanceStorageType] | None" = None,
+    ) -> Self:
+        """Set how pairwise distances are stored during search (default: DistanceStorageType.AUTO).
+
+        A later call replaces both settings.
+
+        Args:
+            storage_type: the storage type of every distance that `per_distance` does not name.
+            per_distance: the storage type of single distances, by their distance metric, for a solve with
+                several distances. `build()` raises a `ValueError` for a metric that the solve does not use.
+        """
         self._distance_storage_type = storage_type
+        self._per_distance_storage_types = dict(per_distance) if per_distance is not None else {}
         return self
 
     def with_end_to_end_budget(self, enabled: bool = True) -> Self:
@@ -218,6 +234,7 @@ class SolverBuilderBase:
             self._determine_diversity_objectives(),
             self._problem._user_data_matrix_producer(),  # noqa: SLF001 -- kept off the public API; the builder is its intended caller
             self._distance_storage_type,
+            self._per_distance_storage_types,
             total_physical_memory_bytes(),
             are_adopted_arrays_copied=are_adopted_arrays_copied,
         )

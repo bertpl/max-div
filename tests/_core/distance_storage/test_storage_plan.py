@@ -75,6 +75,7 @@ def _decide_over_vectors(
     storage_type: DistanceStorageType,
     vectors: np.ndarray | None = None,
     total_memory_bytes: int | None = 64 * GIB,
+    per_distance: dict[DistanceMetric, DistanceStorageType] | None = None,
 ) -> DistanceStoragePlan:
     """Return the plan of one min-separation objective per metric, over the given vectors (small ones by default)."""
     vectors = _vectors() if vectors is None else vectors
@@ -85,6 +86,7 @@ def _decide_over_vectors(
         objectives,
         AdoptingDataMatrixProducer(vectors),
         storage_type,
+        per_distance or {},
         total_memory_bytes,
         are_adopted_arrays_copied=False,
     )
@@ -95,12 +97,14 @@ def _decide_over_problem(
     storage_type: DistanceStorageType,
     total_memory_bytes: int | None = 64 * GIB,
     are_adopted_arrays_copied: bool = False,
+    per_distance: dict[DistanceMetric, DistanceStorageType] | None = None,
 ) -> DistanceStoragePlan:
     """Return the plan of the problem's own objective, with a generous RAM figure by default."""
     return DistanceStoragePlan.decide(
         [problem.diversity_objective],
         problem._user_data_matrix_producer(),
         storage_type,
+        per_distance or {},
         total_memory_bytes,
         are_adopted_arrays_copied=are_adopted_arrays_copied,
     )
@@ -226,6 +230,93 @@ def test_auto_gives_the_full_matrices_that_fit_to_the_distances_most_expensive_t
     assert _storage_types(plan) == expected
 
 
+@pytest.mark.parametrize(
+    "storage_type, per_distance, expected",
+    [
+        ("full_matrix_16bit", {L1: "lazy"}, ["full_matrix_16bit", "lazy", "full_matrix_16bit"]),
+        ("lazy", {L2: "full_matrix", COSINE: "full_matrix_16bit"}, ["full_matrix", "lazy", "full_matrix_16bit"]),
+        ("full_matrix", {L1: "auto"}, ["full_matrix", "lazy", "full_matrix"]),  # AUTO is lazy for an unknown RAM
+        ("auto", {L1: "full_matrix"}, ["lazy", "full_matrix", "lazy"]),
+        ("lazy", {L2: "auto", L1: "auto", COSINE: "full_matrix"}, ["lazy", "lazy", "full_matrix"]),
+    ],
+)
+def test_each_distance_gets_its_own_storage_type_or_the_common_one(
+    storage_type: str, per_distance: dict[DistanceMetric, str], expected: list[str]
+):
+    """A distance that `per_distance` names gets the storage type given there; the others get the common one."""
+    # --- arrange ----------------------
+    chosen = {metric: DistanceStorageType(value) for metric, value in per_distance.items()}
+
+    # --- act --------------------------
+    plan = _decide_over_vectors(
+        [L2, L1, COSINE], DistanceStorageType(storage_type), total_memory_bytes=None, per_distance=chosen
+    )
+
+    # --- assert -----------------------
+    assert _storage_types(plan) == expected
+
+
+@pytest.mark.parametrize(
+    "axis_storage_type, n_matrices_in_budget, expected",
+    [
+        # without an explicit matrix for the axis, both other distances would get one
+        ("lazy", 2, ["lazy", "full_matrix", "full_matrix"]),
+        ("full_matrix", 2, ["full_matrix", "lazy", "full_matrix"]),
+        # a 16-bit matrix takes half of the memory of a 32-bit one
+        ("full_matrix_16bit", 2.4, ["full_matrix_16bit", "lazy", "full_matrix"]),
+        ("full_matrix_16bit", 2.5, ["full_matrix_16bit", "full_matrix", "full_matrix"]),
+        # an explicit matrix may exceed the budget, which leaves nothing for the distances under AUTO
+        ("full_matrix", 0.8, ["full_matrix", "lazy", "lazy"]),
+    ],
+)
+def test_explicitly_chosen_matrices_count_toward_the_memory_that_auto_may_use(
+    axis_storage_type: str, n_matrices_in_budget: float, expected: list[str]
+):
+    """AUTO adds full matrices only while they fit in its memory budget together with the explicitly chosen ones."""
+    # --- arrange ----------------------
+    # the extra byte keeps a budget that is an exact number of matrices from being rounded below it
+    matrix_bytes = data_matrix_bytes((50_000, 50_000), np.float32)
+    total_memory_bytes = int(n_matrices_in_budget * matrix_bytes / AUTO_MEMORY_FRACTION) + 1
+
+    # --- act --------------------------
+    plan = _decide_over_vectors(
+        _MIXED_COST_DISTANCES,
+        DistanceStorageType.AUTO,
+        _vectors(n=50_000, d=2),
+        total_memory_bytes,
+        per_distance={DistanceMetric.along_axis(0): DistanceStorageType(axis_storage_type)},
+    )
+
+    # --- assert -----------------------
+    assert _storage_types(plan) == expected
+
+
+def test_a_metric_that_the_solve_does_not_use_raises():
+    """The error names the unused metrics and the distances that the solve does have."""
+    # --- arrange ----------------------
+    per_distance = {
+        L2: DistanceStorageType.LAZY,
+        L1: DistanceStorageType.LAZY,
+        DistanceMetric.along_axis(1): DistanceStorageType.LAZY,
+    }
+    message = "per_distance names metrics that this solve does not use: L1, axis 1. Its distances are: L2, cosine."
+
+    # --- act / assert -----------------
+    with pytest.raises(ValueError, match=re.escape(message)):
+        _decide_over_vectors([L2, COSINE], DistanceStorageType.AUTO, per_distance=per_distance)
+
+
+def test_a_storage_type_per_distance_raises_for_distance_input():
+    """The distances of a distance-input problem have no metric, so `per_distance` cannot name them."""
+    # --- act / assert -----------------
+    with pytest.raises(ValueError, match=r"does not use: L2\. Its distances are: user distances"):
+        _decide_over_problem(
+            _distance_problem("square"),
+            DistanceStorageType.AUTO,
+            per_distance={L2: DistanceStorageType.FULL_MATRIX},
+        )
+
+
 @pytest.mark.parametrize("form", ["condensed", "square"])
 def test_auto_on_distance_input_is_the_full_matrix(form: str):
     """AUTO on distance-input problems resolves to the full matrix whatever the input form, ignoring memory."""
@@ -299,7 +390,12 @@ def test_a_vector_spec_over_computed_data_raises():
     # --- act / assert -----------------
     with pytest.raises(TypeError, match="existing vectors"):
         DistanceStoragePlan.decide(
-            [objective], producer, DistanceStorageType.LAZY, 64 * GIB, are_adopted_arrays_copied=False
+            [objective],
+            producer,
+            DistanceStorageType.LAZY,
+            per_distance={},
+            total_memory_bytes=64 * GIB,
+            are_adopted_arrays_copied=False,
         )
 
 
@@ -354,7 +450,12 @@ def test_a_16_bit_matrix_from_distances_that_the_user_did_not_supply_raises():
     # --- act / assert -----------------
     with pytest.raises(TypeError, match="distances that the user supplied"):
         DistanceStoragePlan.decide(
-            [objective], producer, DistanceStorageType.FULL_MATRIX_16BIT, 64 * GIB, are_adopted_arrays_copied=False
+            [objective],
+            producer,
+            DistanceStorageType.FULL_MATRIX_16BIT,
+            per_distance={},
+            total_memory_bytes=64 * GIB,
+            are_adopted_arrays_copied=False,
         )
 
 
