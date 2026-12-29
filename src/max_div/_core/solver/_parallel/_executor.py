@@ -50,7 +50,7 @@ def run_workers(
     coordinators: Sequence[WorkerCoordinator],
     progress_reporter: ProgressReporter | None = None,
 ) -> tuple[list[WorkerResult], list[WorkerFailure]]:
-    """Solve one configuration per worker over the published data matrices, and return what each reported.
+    """Solve one configuration per worker over the published data matrices, and return each result or failure.
 
     Deciding what a failure means — warn, raise — is the caller's policy; `WorkerResult.best`
     raises when no result came back at all.
@@ -66,10 +66,16 @@ def run_workers(
 
     Returns:
         `(results, failures)`, each in worker order, not arrival order, so the caller sees the
-        same lists whichever worker happens to finish first.  A worker whose solve raises
-        reports a `WorkerFailure`; one that dies without reporting anything (a hard kill)
-        appears in neither list. Either way the barrier of its exchange partition is broken,
-        so the other workers of that partition finish their budget without exchanging.
+        same lists whichever worker happens to finish first.
+
+        Each worker is in 1 of the 2 lists.  A worker without a result gets a `WorkerFailure` in 1 of 2 ways:
+
+        - If its solve raises, the worker reports the `WorkerFailure` itself.
+        - If its process stops without reporting anything, such as when the OS kills it, this function
+          adds a `WorkerFailure` with the exit code of the process.
+
+        After either kind of failure, the workers that could exchange solutions with the failed worker
+        finish their budget without exchanging.
 
     Raises:
         ValueError: If the coordinator count does not match the worker count.
@@ -189,7 +195,11 @@ class _WorkerReportHandler:
     #  Main API
     # --------------------------------------------------------------------------
     def drain(self, messages: Queue, workers: Sequence[BaseProcess]) -> None:
-        """Handle messages until every worker has reported (a result or a failure) or none is left alive."""
+        """Handle messages until every worker has reported (a result or a failure) or none is left alive.
+
+        When no message arrives within the poll interval, mark each worker that stopped without a result as
+        lost. After the last message, add a failure for each worker that stopped without reporting.
+        """
         while len(self.results) + len(self.failures) < len(workers):
             try:
                 self.handle(messages.get(timeout=_POLL_SECONDS))
@@ -199,6 +209,7 @@ class _WorkerReportHandler:
                     # one last look: a worker can exit with messages still in flight through the queue
                     self._drain_remaining(messages)
                     break
+        self._add_failures_of_workers_without_report(workers)
 
     def handle(self, message: "ProgressSnapshot | WorkerResult | WorkerFailure") -> None:
         """Record one message: a result in `results`, a failure in `failures`, a progress snapshot in the view.
@@ -236,6 +247,17 @@ class _WorkerReportHandler:
                 self.handle(messages.get(timeout=_POLL_SECONDS))
             except queue_module.Empty:
                 break
+
+    def _add_failures_of_workers_without_report(self, workers: Sequence[BaseProcess]) -> None:
+        """For each worker that reported nothing, add a failure with the exit code of the worker's process.
+
+        Call this method only after the last message has been handled: a worker can stop while its
+        result is still in the queue.
+        """
+        indices_with_report = {report.worker_index for report in (*self.results, *self.failures)}
+        for index, worker in enumerate(workers):
+            if index not in indices_with_report:
+                self.handle(WorkerFailure.from_exit_code(worker_index=index, exit_code=worker.exitcode))
 
     def _mark_lost_and_break_barrier(self, worker_index: int) -> None:
         """Tell the view about a lost worker and break its partition's barrier, once per worker."""

@@ -14,7 +14,7 @@ from max_div._core.solver._solver_config import SolverConfig
 from ._coordinator import WorkerCoordinator
 from ._exchange_interval_rule import ExchangeIntervalRule
 from ._executor import run_workers
-from ._result import WorkerResult
+from ._result import WorkerFailure, WorkerResult
 from ._shared_solve_timeline import SharedSolveTimeline
 from ._solution import ParallelMaxDivSolution, WorkerSummary
 from ._worker_config import WorkerConfig
@@ -102,13 +102,8 @@ class ParallelMaxDivSolver:
         if failures and results:
             # some workers returned a result and some failed: warn about the partial failure,
             # and still return the best result that could be retrieved
-            failed = ", ".join(f"{failure.worker_index} ({failure.error})" for failure in failures)
-            warnings.warn(
-                f"{len(failures)} of {len(solver_configs)} parallel workers failed and were left out "
-                f"of the result: worker(s) {failed}.",
-                ParallelSolvingWarning,
-                stacklevel=2,
-            )
+            message = WorkerFailure.summarize(failures, n_workers=len(solver_configs))
+            warnings.warn(message, ParallelSolvingWarning, stacklevel=2)
         winner = WorkerResult.best(results, failures)
         timeline = SharedSolveTimeline.from_worker_results(results)
         summaries = [

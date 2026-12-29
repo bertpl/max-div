@@ -1,3 +1,5 @@
+import os
+import signal
 from dataclasses import dataclass
 from itertools import pairwise
 
@@ -599,19 +601,55 @@ class _FailingConfig:
         raise RuntimeError("boom: deliberately failing worker")
 
 
-def test_a_partially_failed_parallel_solve_warns_and_returns():
-    """One dead worker yields a warning naming it, and the surviving workers' best result still comes back."""
+@dataclass(frozen=True)
+class _ProcessEndingConfig:
+    """A picklable stand-in for a SolverConfig that ends the worker's process before the worker can report."""
+
+    uses_sigkill: bool
+    seed: int = 99
+
+    def build_solver(self, data_matrix_reader) -> None:
+        """End this process: with SIGKILL when `uses_sigkill` is set, otherwise with exit code 1."""
+        if self.uses_sigkill:
+            os.kill(os.getpid(), signal.SIGKILL)
+        else:
+            os._exit(1)
+
+
+@pytest.mark.parametrize(
+    "failing_config, expected",
+    [
+        (_FailingConfig(), "worker(s) 1 (RuntimeError('boom: deliberately failing worker'))."),
+        (
+            _ProcessEndingConfig(uses_sigkill=True),
+            "worker(s) 1 (process was killed by the OS (exit code -9) and hence didn't return a result). "
+            "The OS may have killed a worker because memory ran out.",
+        ),
+        (
+            _ProcessEndingConfig(uses_sigkill=False),
+            "worker(s) 1 (process stopped unexpectedly (exit code 1) and hence didn't return a result).",
+        ),
+    ],
+    ids=["raised", "killed", "exited"],
+)
+def test_a_partially_failed_parallel_solve_warns_and_returns(
+    failing_config: _FailingConfig | _ProcessEndingConfig, expected: str
+):
+    """A worker without a result yields a warning that says why, and the best result of the others comes back."""
     # --- arrange ----------------------
     solver = ParallelMaxDivSolverBuilder(_problem()).with_seed(7).with_workers(_BUDGET, 2).build()
-    solver._solver_configs[1] = _FailingConfig()  # sabotage the second worker only
+    solver._solver_configs[1] = failing_config  # sabotage the second worker only
 
     # --- act --------------------------
-    with pytest.warns(ParallelSolvingWarning, match=r"1 of 2 parallel workers failed"):
+    with pytest.warns(ParallelSolvingWarning) as caught:
         solution = solver.solve(verbosity=Verbosity.SILENT)
 
     # --- assert -----------------------
+    assert [str(warning.message) for warning in caught] == [
+        f"1 of 2 parallel workers failed and were left out of the result: {expected}"
+    ]
     assert solution.winning_worker == 0
-    assert len(solution.workers) == 1
+    assert [worker.worker_index for worker in solution.workers] == [0]
 
 
 def test_the_checkpoints_carry_the_best_selection_across_workers_when_asked():

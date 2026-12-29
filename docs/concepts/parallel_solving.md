@@ -233,8 +233,12 @@ The number worth looking at is `n_workers_with_best_score`:
   count, those structural ties would look like independent confirmations. Under the dynamic
   default, which ends in one all-worker group, an all-worker tie is the expected outcome.
 
-A `ParallelSolvingWarning` is raised for configurations that cannot help — a single worker, or more
-workers than the machine has cores.
+A `ParallelSolvingWarning` is raised in 2 cases:
+
+- **The configuration cannot help:** a single worker, or more workers than the machine has cores.
+- **Some workers returned no result:** they raised an error, or their process stopped, for example because the operating system killed it when memory ran out. The warning names each of these workers and what happened. The solution is the best result of the other workers.
+
+When no worker returns a result, `solve()` raises a `ValueError` that says what happened to the first worker.
 
 ## VI. Watching progress { #watching-progress }
 
