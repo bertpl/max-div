@@ -8,6 +8,7 @@ from max_div._core._random._randint._randint_constrained import (
     _SCORE_PENALTY_ALREADY_SAMPLED,
     I_FORBIDDEN_NONE,
     _compute_score,
+    _find_largest_probability,
     randint_constrained,
 )
 from max_div._core.constraints import Constraint, to_numpy_constraints, to_numpy_membership
@@ -337,3 +338,24 @@ def test_randint_constrained_score_wrap_around():
     assert score[0] == -_SCORE_PENALTY_ALREADY_SAMPLED
     for i in range(1, n):
         assert -_SCORE_PENALTY_ALREADY_SAMPLED < score[i] < 0.0
+
+
+# ==================================================================================================
+#  Probabilities
+# ==================================================================================================
+@pytest.mark.parametrize(
+    "p, expected",
+    [
+        ([0.7, 0.2, 0.0], 0.7),
+        ([0.2, 0.7, 0.0], 0.7),
+        ([0.0, 0.2, 0.7], 0.7),
+        ([1e-40, 0.0], 1e-40),  # below the smallest normal float32
+        ([0.0, 0.0], 0.0),
+        ([], 0.0),
+        ([np.nan, np.nan], 0.0),
+        ([0.5, np.nan], 0.0),
+    ],
+)
+def test_find_largest_probability(p: list[float], expected: float):
+    """The largest probability is found at every position, and is 0 when `p` is empty or holds a NaN."""
+    assert _find_largest_probability(np.array(p, dtype=np.float32)) == np.float32(expected)

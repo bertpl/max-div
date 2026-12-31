@@ -157,6 +157,7 @@ def _assert_same_draws_as_randint_constrained(
     p: np.ndarray,
     k_context: int,
     seed: int,
+    eager: bool = False,
 ) -> None:
     """Assert that `choice_constrained` gives the same items and RNG state as `randint_constrained`.
 
@@ -183,7 +184,7 @@ def _assert_same_draws_as_randint_constrained(
         con_values=con_values,
         con_indices=con_indices,
         con_membership=con_membership,
-        eager=False,
+        eager=eager,
         k_context=np.int32(k_context),
     )
     expected_samples = randint_constrained(
@@ -194,7 +195,7 @@ def _assert_same_draws_as_randint_constrained(
         con_membership=con_membership,
         rng_state=expected_rng_state,
         p=p_full,
-        eager=False,
+        eager=eager,
         k_context=np.int32(k_context),
         i_forbidden=np.setdiff1d(np.arange(n, dtype=np.int32), values),
     )
@@ -205,7 +206,7 @@ def _assert_same_draws_as_randint_constrained(
 
 
 @pytest.mark.parametrize("seed", list(range(50)))
-@pytest.mark.parametrize("p_mode", ["uniform", "random", "some_zero", "all_zero"])
+@pytest.mark.parametrize("p_mode", ["uniform", "random", "some_zero", "all_zero", "all_nan"])
 def test_choice_constrained_draws_the_same_items_as_randint_constrained(p_mode: str, seed: int):
     """On random problems, `choice_constrained` gives the same items and RNG state as `randint_constrained`."""
     # --- arrange ----------------------
@@ -238,13 +239,28 @@ def test_choice_constrained_draws_the_same_items_as_randint_constrained(p_mode: 
         "random": rng.random(values.size).astype(np.float32),
         "some_zero": (rng.random(values.size) * (rng.random(values.size) < 0.5)).astype(np.float32),
         "all_zero": np.zeros(values.size, dtype=np.float32),
+        "all_nan": np.full(values.size, np.nan, dtype=np.float32),
     }[p_mode]
     k = int(rng.integers(1, 7))
 
     # --- act / assert -----------------
     _assert_same_draws_as_randint_constrained(
-        constraints, n=n, values=values, k=k, p=p, k_context=int(rng.choice([-1, k, k + 3])), seed=seed
+        constraints,
+        n=n,
+        values=values,
+        k=k,
+        p=p,
+        k_context=int(rng.choice([-1, k, k + 3])),
+        seed=seed,
+        eager=bool(rng.random() < 0.2),
     )
+
+
+# 1 item, 7, is in both constraints, so that drawing it meets both of them
+_UNMET_PAIR = [
+    Constraint(int_set={3, 7}, min_count=1, max_count=1),
+    Constraint(int_set={7, 9}, min_count=1, max_count=1),
+]
 
 
 @pytest.mark.parametrize(
@@ -257,6 +273,9 @@ def test_choice_constrained_draws_the_same_items_as_randint_constrained(p_mode: 
         pytest.param([Constraint(int_set={3, 7, 9}, min_count=2, max_count=3)], [], 2, id="member-drawn-earlier"),
         pytest.param([Constraint(int_set={3, 7, 9}, min_count=1, max_count=1)], [3, 9], 1, id="members-not-in-values"),
         pytest.param([Constraint(int_set={3, 7, 9}, min_count=1, max_count=1)], [3, 7, 9], 1, id="no-member-in-values"),
+        pytest.param(
+            [Constraint(int_set={3, 7, 639}, min_count=1, max_count=1)], [639], 1, id="member-above-the-last-value"
+        ),
         pytest.param(
             [
                 Constraint(int_set={3, 7}, min_count=1, max_count=1),
@@ -302,3 +321,80 @@ def test_choice_constrained_draws_the_same_items_as_randint_constrained_in_each_
     # --- act / assert -----------------
     for seed in range(20):
         _assert_same_draws_as_randint_constrained(constraints, n=n, values=values, k=k, p=p, k_context=-1, seed=seed)
+
+
+@pytest.mark.parametrize(
+    "constraints, k, k_context, eager",
+    [
+        # with more draws to come, item 7 is not the only one that still allows both constraints to be met
+        pytest.param(_UNMET_PAIR, 1, 2, False, id="k-context-above-k"),
+        pytest.param(_UNMET_PAIR, 2, -1, True, id="eager"),
+        # item 3 is also in a constraint without a minimum, which must not count as unmet
+        pytest.param(
+            [*_UNMET_PAIR, Constraint(int_set={3, 20}, min_count=0, max_count=2)],
+            1,
+            -1,
+            False,
+            id="member-in-met-constraint",
+        ),
+        # both draws must meet 2 constraints each, so the threshold depends on the draws that are left
+        pytest.param(
+            [
+                *_UNMET_PAIR,
+                Constraint(int_set={20, 21}, min_count=1, max_count=1),
+                Constraint(int_set={21, 22}, min_count=1, max_count=1),
+            ],
+            2,
+            -1,
+            False,
+            id="each-draw-must-meet-2-constraints",
+        ),
+        # item 20 is required and forbidden at once, so the draws switch to all items while 2 are left
+        pytest.param(
+            [
+                *_UNMET_PAIR,
+                Constraint(int_set={20, 21, 22}, min_count=2, max_count=3),
+                Constraint(int_set={20}, min_count=1, max_count=1),
+                Constraint(int_set={20, 30}, min_count=0, max_count=0),
+            ],
+            3,
+            -1,
+            False,
+            id="constraints-cannot-all-be-met",
+        ),
+    ],
+)
+def test_choice_constrained_draws_the_same_items_for_each_number_of_remaining_draws(
+    constraints: list[Constraint], k: int, k_context: int, eager: bool
+):
+    """The draws equal those of `randint_constrained`, however many draws are left to meet the constraints."""
+    # --- arrange ----------------------
+    n = 640
+    values = np.arange(n, dtype=np.int32)
+    p = np.random.default_rng(1).random(n).astype(np.float32)
+
+    # --- act / assert -----------------
+    for seed in range(50):
+        _assert_same_draws_as_randint_constrained(
+            constraints, n=n, values=values, k=k, p=p, k_context=k_context, seed=seed, eager=eager
+        )
+
+
+def test_choice_constrained_draws_the_same_items_when_the_members_have_tiny_probabilities():
+    """The amount added to each probability follows from all of `p`, not only from the members' probabilities."""
+    # --- arrange ----------------------
+    n = 640
+    p = np.ones(n, dtype=np.float32)
+    p[[3, 7, 9]] = [0.0, 1e-13, 0.0]
+
+    # --- act / assert -----------------
+    for seed in range(50):
+        _assert_same_draws_as_randint_constrained(
+            [Constraint(int_set={3, 7, 9}, min_count=1, max_count=1)],
+            n=n,
+            values=np.arange(n, dtype=np.int32),
+            k=1,
+            p=p,
+            k_context=-1,
+            seed=seed,
+        )

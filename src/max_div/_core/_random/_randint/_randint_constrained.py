@@ -19,6 +19,9 @@ from ._randint import randint1
 _SCORE_PENALTY_HARD_CONSTRAINT = np.int32(2**24)
 _SCORE_PENALTY_ALREADY_SAMPLED = np.int32(2**30)
 
+# The bits of a float32 infinity, read as an integer; the bits of a positive NaN are larger.
+_FLOAT32_INFINITY_BITS = np.int32(0x7F800000)
+
 # Pass as i_forbidden to randint_constrained when no integer is forbidden.
 I_FORBIDDEN_NONE = np.empty(0, dtype=np.int32)
 
@@ -261,7 +264,10 @@ def _compute_score_threshold(con_values: NDArray[np.int32], k_remaining: np.int3
 
 @lazy_njit("float32(float32[::1])", fastmath=True, cache=True)
 def _find_largest_probability(p: NDArray[np.float32]) -> np.float32:
-    """Return the largest value in `p`, which must hold no negative values.
+    """Return the largest value in `p`, which must hold no negative values, or 0 if `p` holds a NaN.
+
+    All probabilities are NaN when the distances of a problem are so small that computing the probabilities
+    overflows. Returning 0 then gives uniform sampling, as when all probabilities are 0.
 
     Non-negative floats have the same order as their bits read as integers. The maximum is taken over those integers,
     because LLVM vectorizes it for integers but not for floats.
@@ -270,7 +276,10 @@ def _find_largest_probability(p: NDArray[np.float32]) -> np.float32:
     largest_bits = np.int32(0)
     for i in range(p_bits.size):
         largest_bits = max(largest_bits, p_bits[i])
-    return np.int32(largest_bits).view(np.float32)
+    if largest_bits > _FLOAT32_INFINITY_BITS:
+        return np.float32(0.0)
+    else:
+        return np.int32(largest_bits).view(np.float32)
 
 
 @lazy_njit("float32[::1](float32[::1], float32)", fastmath=True, cache=True)

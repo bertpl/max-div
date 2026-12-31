@@ -360,6 +360,28 @@ def test_solver_selection_is_valid_at_every_k_boundary(k: int):
 # ==================================================================================================
 #  Savepoint release
 # ==================================================================================================
+def test_solver_solves_a_constrained_problem_with_extremely_small_distances():
+    """Distances so small that every sampling probability becomes NaN still give a full, feasible selection."""
+    # --- arrange ----------------------
+    vectors = (np.random.default_rng(1).random((640, 3)) * 1e-19).astype(np.float32)
+    constraint = Constraint(int_set={0, 1, 2, 3, 4}, min_count=1, max_count=3)
+    problem = MaxDivProblem.new(
+        vectors,
+        k=20,
+        distance_metric=DistanceMetric.l2s_euclidean_squared(),
+        diversity_metric=DiversityMetric.geomean_separation(),
+        constraints=[constraint],
+    )
+
+    # --- act --------------------------
+    solution = MaxDivSolverBuilder(problem).with_preset(iterations(20)).build().solve(verbosity=Verbosity.SILENT)
+
+    # --- assert -----------------------
+    selected = set(solution.i_selected.tolist())
+    assert len(selected) == 20
+    assert 1 <= len(selected & constraint.int_set) <= 3
+
+
 def test_a_solve_frees_its_state_without_the_cyclic_collector(monkeypatch: pytest.MonkeyPatch):
     """A finished solve leaves no state behind, without the cyclic garbage collector.
 
