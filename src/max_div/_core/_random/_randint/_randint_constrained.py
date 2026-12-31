@@ -7,7 +7,12 @@ This function is roughly equivalent with randint, but supports defining constrai
 import numpy as np
 from numpy.typing import NDArray
 
-from max_div._core.constraints.constraints import _np_con_indices, _np_con_max_value, _np_con_min_value
+from max_div._core.constraints.constraints import (
+    _np_con_count_drawn_item,
+    _np_con_indices,
+    _np_con_max_value,
+    _np_con_min_value,
+)
 from max_div._core.jit import READONLY_INT32_ARRAY_TYPE, lazy_njit
 
 from ._randint import randint1
@@ -227,12 +232,7 @@ def randint_constrained(  # noqa: C901 — case-dispatch structure is clearer un
         s = randint1(n=n, p=p_mod, rng_state=rng_state)
 
         # --- update stats -----------------------
-        # decrement both the min and the max count of each constraint of the sampled integer
-        for i in range(con_membership[2 * s], con_membership[2 * s + 1]):
-            i_con = con_membership[i]
-            con_values_working[i_con, 0] -= 1
-            con_values_working[i_con, 1] -= 1
-
+        _np_con_count_drawn_item(con_values_working, con_membership, s)
         samples[sample_idx] = s
         sample_idx += 1
         k_remaining -= 1
@@ -246,10 +246,11 @@ def randint_constrained(  # noqa: C901 — case-dispatch structure is clearer un
 # ==================================================================================================
 @lazy_njit("int32(int32[:, ::1], int32)", fastmath=True, cache=True)
 def _compute_score_threshold(con_values: NDArray[np.int32], k_remaining: np.int32) -> np.int32:
-    """Return the lowest score of the next sample with which `k_remaining` samples can still satisfy every min_count.
+    """Return how many unsatisfied min_counts the next sample must help to reach, so that all can still be satisfied.
 
-    A sample's score is the number of min_counts that it helps to reach, so this is the total number that all
-    constraints still need, divided by `k_remaining` and rounded up. It is 0 when every min_count is satisfied.
+    That is the average over the `k_remaining` samples that are left: the number of samples that each constraint still
+    needs, summed over the constraints, divided by `k_remaining` and rounded up. It is 0 when every min_count is
+    satisfied.
     """
     total_score_needed = np.int32(0)
     for i_con in range(con_values.shape[0]):
@@ -263,8 +264,8 @@ def _compute_score_threshold(con_values: NDArray[np.int32], k_remaining: np.int3
 def _find_largest_probability(p: NDArray[np.float32]) -> np.float32:
     """Return the largest value in `p`, which must hold no negative values.
 
-    Non-negative floats have the same order as their bits read as integers, and LLVM vectorizes the maximum over
-    integers but not over floats, which makes this about 10 times as fast.
+    Non-negative floats have the same order as their bits read as integers. The maximum is taken over those integers,
+    because LLVM vectorizes it for integers but not for floats.
     """
     p_bits = p.view(np.int32)
     largest_bits = np.int32(0)
@@ -280,9 +281,9 @@ def _augment_probabilities(p: NDArray[np.float32], p_max: np.float32) -> NDArray
     The constraints exclude items from a draw, and the items that remain must not all have probability 0.
 
     Args:
-        p: The probabilities, or part of them.
-        p_max: The largest of all probabilities, from which the small value follows. When it is 0, every entry
-            becomes 1, which gives uniform sampling.
+        p: The probabilities of all items, or of only some of them.
+        p_max: The largest probability of all items, also when `p` holds only some of them. The added value is
+            proportional to `p_max`. When `p_max` is 0, every entry becomes 1, which gives uniform sampling.
     """
     if p_max == 0.0:
         return np.ones(p.size, dtype=np.float32)

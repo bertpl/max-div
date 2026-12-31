@@ -282,6 +282,34 @@ def _np_con_membership(con_membership: NDArray[np.int32], index: int | np.int32)
     return con_membership[con_membership[i] : con_membership[i + 1]]
 
 
+@lazy_njit(
+    f"{READONLY_INT32_ARRAY_TYPE}({READONLY_INT32_ARRAY_TYPE},int32)",
+    inline="always",
+    is_inline_only=True,
+    fastmath=True,
+    cache=True,
+)
+def _np_con_membership_compiled(con_membership: NDArray[np.int32], index: np.int32) -> NDArray[np.int32]:
+    """Return the same as `_np_con_membership`, for compiled functions, which can't call a function that is not."""
+    start = con_membership[2 * index]
+    end = con_membership[2 * index + 1]
+    return con_membership[start:end]
+
+
+@lazy_njit(
+    f"void(int32[:,:],{READONLY_INT32_ARRAY_TYPE},int32)",
+    inline="always",
+    is_inline_only=True,
+    fastmath=True,
+    cache=True,
+)
+def _np_con_count_drawn_item(con_values: NDArray[np.int32], con_membership: NDArray[np.int32], index: np.int32) -> None:
+    """Lower the min_value and max_value of each constraint that contains the drawn item `index`, in place."""
+    for i_con in _np_con_membership_compiled(con_membership, index):
+        con_values[i_con, 0] -= 1
+        con_values[i_con, 1] -= 1
+
+
 @lazy_njit("int32(int32[:,:])", inline="always", is_inline_only=False, fastmath=True, cache=True)
 def _np_con_total_violation(con_values: NDArray[np.int32]) -> np.int32:
     """Return in total by how much constraints are not satisfied (unweighted, linear).

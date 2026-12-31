@@ -150,6 +150,7 @@ def test_choice_constrained_p_adherence(seed: int):
 # ==================================================================================================
 def _assert_same_draws_as_randint_constrained(
     constraints: list[Constraint],
+    *,
     n: int,
     values: np.ndarray,
     k: int,
@@ -203,19 +204,27 @@ def _assert_same_draws_as_randint_constrained(
 @pytest.mark.parametrize("seed", list(range(50)))
 @pytest.mark.parametrize("p_mode", ["uniform", "random", "some_zero", "all_zero"])
 def test_choice_constrained_draws_the_same_items_as_randint_constrained(p_mode: str, seed: int):
-    """On random problems, drawing from members of unmet constraints gives the same items and random state."""
+    """On random problems, `choice_constrained` gives the same items and RNG state as `randint_constrained`."""
+    # --- arrange ----------------------
     rng = np.random.default_rng(seed)
     n = int(rng.integers(320, 641))
     constraints = []
     for _ in range(rng.integers(1, 6)):
-        # at most 8 members for most constraints, so that the unmet ones often have at most n/32 members together
-        size = int(rng.integers(1, 9)) if rng.random() < 0.85 else int(rng.integers(9, n // 3))
-        # some constraints share a small range of items, so that they overlap
-        item_range = 20 if (size <= 8 and rng.random() < 0.5) else n
+        # most constraints get at most 8 members, so that the unmet ones together often have few enough members to
+        # visit only those
+        if rng.random() < 0.85:
+            size = int(rng.integers(1, 9))
+        else:
+            size = int(rng.integers(9, n // 3))
+        # some constraints take their items from the same first 20, so that they overlap
+        if size <= 8 and rng.random() < 0.5:
+            n_eligible_items = 20
+        else:
+            n_eligible_items = n
         min_count = int(rng.integers(0, min(3, size) + 1))
         constraints.append(
             Constraint(
-                int_set=rng.choice(item_range, size, replace=False).tolist(),
+                int_set=rng.choice(n_eligible_items, size, replace=False).tolist(),
                 min_count=min_count,
                 max_count=min_count + int(rng.integers(0, 3)),
             )
@@ -229,6 +238,7 @@ def test_choice_constrained_draws_the_same_items_as_randint_constrained(p_mode: 
     }[p_mode]
     k = int(rng.integers(1, 7))
 
+    # --- act / assert -----------------
     _assert_same_draws_as_randint_constrained(
         constraints, n=n, values=values, k=k, p=p, k_context=int(rng.choice([-1, k, k + 3])), seed=seed
     )
@@ -252,10 +262,12 @@ def test_choice_constrained_draws_the_same_items_as_randint_constrained(p_mode: 
 def test_choice_constrained_draws_the_same_items_in_each_case(
     constraints: list[Constraint], excluded_items: list[int], k: int
 ):
-    """The draws match in each case that the member checks and the switch to all items tell apart."""
+    """`choice_constrained` draws what `randint_constrained` draws, for each branch that a draw can take."""
+    # --- arrange ----------------------
     n = 640
     values = np.setdiff1d(np.arange(n, dtype=np.int32), excluded_items).astype(np.int32)
     p = np.random.default_rng(1).random(values.size).astype(np.float32)
 
+    # --- act / assert -----------------
     for seed in range(20):
         _assert_same_draws_as_randint_constrained(constraints, n=n, values=values, k=k, p=p, k_context=-1, seed=seed)
