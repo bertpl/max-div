@@ -1,1 +1,2 @@
 from .lazily_compiled_function import LazilyCompiledFunction, lazy_njit
+from .signature_types import READONLY_INT32_ARRAY_TYPE

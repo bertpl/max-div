@@ -68,7 +68,7 @@ def test_solver_state_properties(new_solver_state, new_solver_state_unconstraine
     assert new_solver_state_unconstrained.n == 6
 
     assert new_solver_state_unconstrained.score.constraints == 1.0  # no constraints -> perfect score
-    assert new_solver_state_unconstrained.con_weights.shape == (0,)
+    assert new_solver_state_unconstrained.packed_constraints.con_weights.shape == (0,)
 
 
 def test_solver_state_primary_objective_excludes_the_tie_breakers():
@@ -160,8 +160,23 @@ def test_solver_state_con_weights_reach_the_state():
     )
 
     # --- assert -----------------------
-    assert state.con_weights.dtype == np.float64
-    assert np.array_equal(state.con_weights, [2.5, 1.0])
+    assert state.packed_constraints.con_weights.dtype == np.float64
+    assert np.array_equal(state.packed_constraints.con_weights, [2.5, 1.0])
+
+
+def test_con_bounds_stay_the_same_while_con_values_change(new_solver_state):
+    """Adding an item changes `con_values`, which starts as a copy of the bounds that the problem gives."""
+    # --- arrange ----------------------
+    state = new_solver_state
+    con_values_before = state.con_values.copy()
+
+    # --- act --------------------------
+    state.add(2)  # item 2 is in both constraints
+
+    # --- assert -----------------------
+    assert con_values_before.tolist() == [[1, 2], [1, 2]]
+    assert state.con_values.tolist() == [[0, 1], [0, 1]]
+    assert state.packed_constraints.con_bounds.tolist() == [[1, 2], [1, 2]]
 
 
 def test_solver_state_add_remove_validation(new_solver_state):
@@ -199,7 +214,6 @@ def test_solver_state_end_to_end(new_solver_state):
     assert state.score.size < 1.0  # insufficient items selected
     assert state.score.constraints < 1.0  # constraints not satisfied
     assert np.array_equal(state.con_values, state._con_values)
-    assert np.array_equal(state.con_indices, state._con_indices)
     assert state.n_selected == 0
     assert state.n_not_selected == 6
 
@@ -404,7 +418,6 @@ def test_solver_state_consistency_stress_test(new_solver_state, seed: int):
         state_ref.full_contribution_array[state_ref.selected_index_array],
     )
     assert np.array_equal(state.con_values, state_ref.con_values)
-    assert np.array_equal(state.con_indices, state_ref.con_indices)
 
     assert state.score == state_ref.score
 
@@ -482,7 +495,7 @@ def test_unconstrained_state_skips_con_membership(new_solver_state_unconstrained
     state = new_solver_state_unconstrained
 
     # --- assert -----------------------
-    assert state._con_membership is None
+    assert state.packed_constraints.con_membership is None
 
     # --- act / assert -----------------
     # every mutation path works without the membership mapping

@@ -93,7 +93,7 @@ def select_items_to_add_with_p(
             p=p,
             rng_state=rng_state,
             con_values=state.con_values,
-            con_indices=state.con_indices,
+            con_indices=state.packed_constraints.con_indices,
             eager=False,
             k_context=state.k - state.n_selected,
         )

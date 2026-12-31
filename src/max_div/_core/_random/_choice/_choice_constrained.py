@@ -2,11 +2,12 @@ import numpy as np
 from numpy.typing import NDArray
 
 from max_div._core._random._randint import randint_constrained
-from max_div._core.jit import lazy_njit
+from max_div._core.jit import READONLY_INT32_ARRAY_TYPE, lazy_njit
 
 
 @lazy_njit(
-    "int32[::1](int32, int32[::1], int32, float32[::1], uint64[::1], int32[:, ::1], int32[::1], boolean, int32)",
+    "int32[::1](int32, int32[::1], int32, float32[::1], uint64[::1], int32[:, ::1], "
+    f"{READONLY_INT32_ARRAY_TYPE}, boolean, int32)",
     fastmath=True,
     cache=True,
 )
