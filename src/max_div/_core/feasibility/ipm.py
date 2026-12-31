@@ -24,6 +24,24 @@ Architecture: the iteration loop is plain Python + numpy/scipy — the solver ru
 iterations once per call, so control flow needs no compilation; only the O(n)/O(nnz) array passes
 (count sums, score scatters, Gram assembly) are numba helpers, and the factorization is scipy's
 Cholesky.
+
+Reproducibility: equal inputs must give bit-identical results, because a solve with a fixed seed
+must return the same selection every time.  Items that are interchangeable under the constraints
+have equal marginals, so a difference of 1e-15 in a marginal is enough to change which of these
+items `deterministic_round` (see `rounding.py`) selects.
+
+The linear algebra libraries behind numpy and scipy don't guarantee bit-identical results: the last
+bits of a result can depend on where its arrays sit in memory, which differs from call to call.
+These rules keep the results bit-identical:
+
+- **The input arrays of `cho_factor` and `cho_solve` start at a memory page**
+  (`create_page_aligned_array`).  The libraries don't document which alignment is enough; a page is
+  larger than the alignment that Accelerate, Apple's linear algebra library, needs.
+- **`cho_factor` and `cho_solve` overwrite their input.**  Otherwise scipy first copies it to an
+  array of its own, at any position.
+- **Dot products and vector norms are written as sums:** `(a * b).sum()` and
+  `np.sqrt((a * a).sum())`.  numpy computes a sum itself, and passes `a @ b` and `np.linalg.norm` on
+  to a linear algebra library.
 """
 
 from dataclasses import dataclass
@@ -32,6 +50,7 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy.linalg import cho_factor, cho_solve
 
+from max_div._core._utils import create_page_aligned_array
 from max_div._core.jit import lazy_njit
 
 from .evaluation import _item_scores
@@ -168,8 +187,10 @@ def solve_relaxation(
     h[i_sp] = 2.0 * w_quad
 
     b = np.concatenate([con_min.astype(np.float64), con_max.astype(np.float64), [float(k)]])
-    b_norm = 1.0 + float(np.linalg.norm(b))
-    c_norm = 2.0 + float(np.linalg.norm(c))
+    # Norms and dot products in this function are sums, not `np.linalg.norm` or `@`, for bit-identical
+    # results: see "Reproducibility" in the module docstring.
+    b_scale = 1.0 + float(np.sqrt((b * b).sum()))
+    c_scale = 2.0 + float(np.sqrt((c * c).sum()))
     has_ub = np.zeros(big_n, dtype=np.bool_)
     has_ub[i_x] = True  # only the selection block is boxed above (by 1)
 
@@ -197,6 +218,11 @@ def solve_relaxation(
     q_ub = np.where(has_ub, 1.0, 0.0)  # duals of the upper bounds (x <= 1)
     y = np.zeros(2 * m + 1)  # duals of the equality rows
 
+    # This array is page-aligned for reproducible results, and in Fortran order so that `cho_factor` can
+    # overwrite it without a copy: see "Reproducibility" in the module docstring.  `cho_factor` destroys the
+    # contents of the array, so every iteration must assign all entries again.
+    s_mat = create_page_aligned_array((2 * m + 1, 2 * m + 1), order="F")
+
     iterations = 0
     converged = False
     for _ in range(MAX_ITERATIONS):
@@ -206,8 +232,10 @@ def solve_relaxation(
         rp = b - m_dot(z)
         rd = c + h * z - mt_dot(y) - r_lo + q_ub
         ru = np.where(has_ub, 1.0 - z - v, 0.0)
-        mu = (z @ r_lo + (v * q_ub)[has_ub].sum()) / (big_n + n)
-        if mu < TOLERANCE and np.linalg.norm(rp) / b_norm < TOLERANCE and np.linalg.norm(rd) / c_norm < TOLERANCE:
+        mu = ((z * r_lo).sum() + (v * q_ub)[has_ub].sum()) / (big_n + n)
+        rp_norm = np.sqrt((rp * rp).sum())
+        rd_norm = np.sqrt((rd * rd).sum())
+        if mu < TOLERANCE and rp_norm / b_scale < TOLERANCE and rd_norm / c_scale < TOLERANCE:
             converged = True
             break
 
@@ -216,7 +244,6 @@ def solve_relaxation(
         dx = d[i_x]
         gram = _weighted_gram(item_indptr, item_cons, dx, m)
         a_dx = _fractional_counts(item_indptr, item_cons, dx, m)
-        s_mat = np.empty((2 * m + 1, 2 * m + 1))
         s_mat[:m, :m] = gram + np.diag(d[i_sm] + d[i_tm])
         s_mat[:m, m : 2 * m] = gram
         s_mat[m : 2 * m, :m] = gram
@@ -227,7 +254,9 @@ def solve_relaxation(
         s_mat[2 * m, m : 2 * m] = a_dx
         s_mat[2 * m, 2 * m] = dx.sum()
         s_mat[np.diag_indices_from(s_mat)] += REGULARIZATION * (1.0 + np.abs(np.diag(s_mat)))
-        factor = cho_factor(s_mat, lower=True, check_finite=False)
+        # `overwrite_a` is needed for reproducible results, not for speed: without it, scipy works on a copy of
+        # the matrix, which can be at any position in memory
+        factor = cho_factor(s_mat, lower=True, overwrite_a=True, check_finite=False)
 
         def solve_newton(  # bind the iteration's state at definition time (B023)
             rc_lo: NDArray[np.float64],
@@ -250,7 +279,10 @@ def solve_relaxation(
             variable step and the eliminated steps in order.
             """
             rhs_d = -rd + rc_lo / z - np.where(has_ub, (rc_ub - q_ub * ru) / v, 0.0)
-            dy = cho_solve(factor, rp - m_dot(d * rhs_d), check_finite=False)
+            # `rhs_y` is page-aligned and overwritten for reproducible results, like `s_mat`
+            rhs_y = create_page_aligned_array((2 * m + 1,))
+            rhs_y[:] = rp - m_dot(d * rhs_d)
+            dy = cho_solve(factor, rhs_y, overwrite_b=True, check_finite=False)
             dz = d * (mt_dot(dy) + rhs_d)
             dr = (rc_lo - r_lo * dz) / z
             dv = np.where(has_ub, ru - dz, 0.0)
@@ -282,7 +314,8 @@ def solve_relaxation(
         dz_a, _, dr_a, dv_a, dq_a = solve_newton(-z * r_lo, np.where(has_ub, -v * q_ub, 0.0))
         a_pri, a_dual = max_steps(dz_a, dr_a, dv_a, dq_a)
         mu_aff = (
-            (z + a_pri * dz_a) @ (r_lo + a_dual * dr_a) + ((v + a_pri * dv_a) * (q_ub + a_dual * dq_a))[has_ub].sum()
+            ((z + a_pri * dz_a) * (r_lo + a_dual * dr_a)).sum()
+            + ((v + a_pri * dv_a) * (q_ub + a_dual * dq_a))[has_ub].sum()
         ) / (big_n + n)
 
         # --- centering weight + corrector -------
@@ -300,7 +333,7 @@ def solve_relaxation(
         r_lo += a_dual * dr
         q_ub = np.where(has_ub, q_ub + a_dual * dq, 0.0)
 
-    value = float(c @ z + 0.5 * (h * z) @ z)
+    value = float((c * z).sum() + 0.5 * (h * z * z).sum())
     return RelaxationSolution(
         value=value,
         marginals=_adjust_marginals_to_sum_k(z[i_x], k),

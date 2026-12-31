@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 ### Fixed
+- Fix constrained solves on an iteration budget sometimes returning different selections for the same seed on the same machine
 
 ### Security
 
