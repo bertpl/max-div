@@ -10,7 +10,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from max_div._core._random import rand_float64
-from max_div._core.jit import lazy_njit
+from max_div._core.jit import READONLY_INT32_ARRAY_TYPE, lazy_njit
 
 from .evaluation import _selection_counts, _weighted_violation
 from .repair import _repair_selection
@@ -94,8 +94,8 @@ def _top_up_selection(marginals: NDArray[np.float64], selection: NDArray[np.int6
 
 
 @lazy_njit(
-    "Tuple((int64[::1], float64))(float64[::1], int64, uint64[::1], int32[::1], int64[::1], int32[::1], int64[::1], "
-    "int64[::1], float64[::1], int64)",
+    f"Tuple((int64[::1], float64))(float64[::1], int64, uint64[::1], {READONLY_INT32_ARRAY_TYPE}, int64[::1], "
+    "int32[::1], int64[::1], int64[::1], float64[::1], int64)",
     cache=True,
 )
 def sample_and_repair(
@@ -120,7 +120,7 @@ def sample_and_repair(
         marginals: per-item inclusion probabilities in [0, 1], summing to `k`.
         k: the selection size.
         rng_state: xoroshiro128+ state, advanced in place.
-        con_indices: packed constraint->item membership array (`to_numpy_constraints`).
+        con_indices: the items of each constraint, as packed by `to_numpy_constraints`.
         item_indptr: item->constraint CSR offsets, as built by `build_item_constraint_csr`.
         item_cons: item->constraint CSR values — the constraints containing each item.
         con_min: per-constraint minimum counts.
@@ -148,8 +148,8 @@ def sample_and_repair(
 
 
 @lazy_njit(
-    "Tuple((int64[::1], float64))(float64[::1], int64, int32[::1], int64[::1], int32[::1], int64[::1], int64[::1], "
-    "float64[::1], int64)",
+    f"Tuple((int64[::1], float64))(float64[::1], int64, {READONLY_INT32_ARRAY_TYPE}, int64[::1], int32[::1], "
+    "int64[::1], int64[::1], float64[::1], int64)",
     cache=True,
 )
 def deterministic_round(
@@ -174,7 +174,7 @@ def deterministic_round(
     Args:
         marginals: per-item inclusion probabilities in [0, 1], summing to `k`.
         k: the selection size.
-        con_indices: packed constraint->item membership array (`to_numpy_constraints`).
+        con_indices: the items of each constraint, as packed by `to_numpy_constraints`.
         item_indptr: item->constraint CSR offsets, as built by `build_item_constraint_csr`.
         item_cons: item->constraint CSR values — the constraints containing each item.
         con_min: per-constraint minimum counts.

@@ -7,7 +7,7 @@ and apply the moves.
 import numpy as np
 from numpy.typing import NDArray
 
-from max_div._core.jit import lazy_njit
+from max_div._core.jit import READONLY_INT32_ARRAY_TYPE, lazy_njit
 
 from .evaluation import _weighted_violation
 
@@ -116,8 +116,8 @@ def _worst_violated_constraint(
 
 
 @lazy_njit(
-    "Tuple((int64, float64))(int64, boolean, int32[::1], int64[::1], int32[::1], boolean[::1], int64[::1], int64[::1], "
-    "int64[::1], float64[::1])",
+    f"Tuple((int64, float64))(int64, boolean, {READONLY_INT32_ARRAY_TYPE}, int64[::1], int32[::1], boolean[::1], "
+    "int64[::1], int64[::1], int64[::1], float64[::1])",
     cache=True,
 )
 def _best_member_move(
@@ -141,7 +141,7 @@ def _best_member_move(
     Args:
         worst: the constraint whose violation the move targets.
         short: whether that constraint is below its minimum (else it is in excess).
-        con_indices: packed constraint->item membership array (`to_numpy_constraints`).
+        con_indices: the items of each constraint, as packed by `to_numpy_constraints`.
         item_indptr: item->constraint CSR offsets, as built by `build_item_constraint_csr`.
         item_cons: item->constraint CSR values — the constraints containing each item.
         sel_mask: boolean selection mask over items.
@@ -243,8 +243,8 @@ def _apply_swap(
 
 
 @lazy_njit(
-    "float64(int32[::1], int64[::1], int32[::1], int64[::1], int64[::1], float64[::1], boolean[::1], int64[::1], "
-    "int64)",
+    f"float64({READONLY_INT32_ARRAY_TYPE}, int64[::1], int32[::1], int64[::1], int64[::1], float64[::1], "
+    "boolean[::1], int64[::1], int64)",
     cache=True,
 )
 def _repair_selection(
@@ -267,7 +267,7 @@ def _repair_selection(
     structures require — those land in the UNKNOWN outcome by design.
 
     Args:
-        con_indices: packed constraint->item membership array (`to_numpy_constraints`).
+        con_indices: the items of each constraint, as packed by `to_numpy_constraints`.
         item_indptr: item->constraint CSR offsets, as built by `build_item_constraint_csr`.
         item_cons: item->constraint CSR values — the constraints containing each item.
         con_min: per-constraint minimum counts.

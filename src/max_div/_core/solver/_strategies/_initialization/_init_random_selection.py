@@ -38,7 +38,7 @@ class InitRandomSelection(InitializationStrategy):
                 n=state.n,
                 k=state.k,
                 con_values=state.con_values,
-                con_indices=state.con_indices,
+                con_indices=state.packed_constraints.con_indices,
                 rng_state=self._rng_state,
                 p=P_UNIFORM,
                 eager=False,

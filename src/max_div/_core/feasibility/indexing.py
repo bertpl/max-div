@@ -3,10 +3,10 @@
 import numpy as np
 from numpy.typing import NDArray
 
-from max_div._core.jit import lazy_njit
+from max_div._core.jit import READONLY_INT32_ARRAY_TYPE, lazy_njit
 
 
-@lazy_njit("Tuple((int64[::1], int32[::1]))(int32[::1], int64)", cache=True)
+@lazy_njit(f"Tuple((int64[::1], int32[::1]))({READONLY_INT32_ARRAY_TYPE}, int64)", cache=True)
 def build_item_constraint_csr(con_indices: NDArray[np.int32], n: int) -> tuple[NDArray[np.int64], NDArray[np.int32]]:
     """Transpose the packed constraint->item layout into an item->constraint CSR (compressed sparse row) index.
 

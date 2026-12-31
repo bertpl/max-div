@@ -161,7 +161,7 @@ def solve_relaxation(
         con_max: per-constraint maximum counts.
         w_lin: per-constraint linear penalty weights (>= 0).
         w_quad: per-constraint quadratic penalty weights (>= 0; not both zero per constraint).
-        con_indices: packed constraint->item membership array (`to_numpy_constraints`).
+        con_indices: the items of each constraint, as packed by `to_numpy_constraints`.
         n: the number of items.
         k: the selection size (0 < k < n).
 

@@ -12,7 +12,6 @@ from max_div._core.constraints.constraints import (
     _np_con_min_value,
     _np_con_total_violation,
     _np_con_total_weighted_violation,
-    _np_largest_con_index,
     required_item_mask,
     to_numpy_constraints,
     to_numpy_membership,
@@ -326,32 +325,6 @@ def test_np_con_indices():
     )
 
 
-@pytest.mark.parametrize(
-    "i1_max,i2_max,i3_max,expected_result",
-    [
-        (4, 13, 11, 13),
-        (4, 13, 30, 30),
-        (40, 13, 30, 40),
-    ],
-)
-def test_np_largest_con_index(i1_max: int, i2_max: int, i3_max: int, expected_result: int):
-    # --- arrange ----------------------
-    _, con_indices = to_numpy_constraints(
-        [
-            Constraint(int_set={0, 1, 2, 3, i1_max}, min_count=2, max_count=3),
-            Constraint(int_set={10, 11, 12, i2_max}, min_count=0, max_count=7),
-            Constraint(int_set={3, i3_max}, min_count=2, max_count=2),
-        ],
-        n=50,
-    )
-
-    # --- act --------------------------
-    result = as_directly_callable(_np_largest_con_index)(con_indices)
-
-    # --- assert -----------------------
-    assert result == expected_result
-
-
 def test_np_con_total_violation():
     # --- arrange ----------------------
     con_values = np.array(
@@ -452,16 +425,3 @@ def test_np_con_count_satisfied_empty():
 
     # --- assert -----------------------
     assert n_satisfied == 0
-
-
-def test_np_largest_con_index_skips_an_empty_segment():
-    """An empty constraint segment in a raw packed array is skipped, not read at [-1].
-
-    `Constraint` rejects empty sets, so this can only arise from directly built arrays.
-    """
-    # --- arrange ----------------------
-    # 2 constraints: first empty (start == end), second holding {4, 7}
-    con_indices = np.array([4, 4, 4, 6, 4, 7], dtype=np.int32)
-
-    # --- act & assert -----------------
-    assert as_directly_callable(_np_largest_con_index)(con_indices) == 7

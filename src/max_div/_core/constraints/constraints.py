@@ -38,11 +38,12 @@ Example:
 
 Notes:
     - use to_numpy_constraints(constraints, n) to convert a list of Constraint objects to (con_values, con_indices)
-    - con_indices is usually treated as a read-only data structure that models membership of indices to constraints
+    - con_indices holds the items of each constraint and never changes: compiled functions declare it as read-only
     - con_values, however, is often modified during sampling to reflect how many more samples are needed, hence to keep
                   track of constraint satisfaction as sampling / solving a problem is progressing.
     - to_numpy_membership() derives the inverse mapping (item -> constraints containing it) from con_indices;
                   see its docstring for the packed layout.
+    - PackedConstraints bundles the arrays that stay the same during a solve
 
 """
 
@@ -55,7 +56,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from max_div._core._utils import is_non_bool_int
-from max_div._core.jit import lazy_njit
+from max_div._core.jit import READONLY_INT32_ARRAY_TYPE, lazy_njit
 
 
 # ==================================================================================================
@@ -258,7 +259,13 @@ def _np_con_max_value(con_values: NDArray[np.int32], i_con: np.int32) -> np.int3
     return con_values[i_con, 1]
 
 
-@lazy_njit("int32[:](int32[:],int32)", inline="always", is_inline_only=True, fastmath=True, cache=True)
+@lazy_njit(
+    f"{READONLY_INT32_ARRAY_TYPE}({READONLY_INT32_ARRAY_TYPE},int32)",
+    inline="always",
+    is_inline_only=True,
+    fastmath=True,
+    cache=True,
+)
 def _np_con_indices(con_indices: NDArray[np.int32], i_con: np.int32) -> NDArray[np.int32]:
     """Return the indices array for the i-th constraint from con_indices array."""
     start = con_indices[2 * i_con]
@@ -273,23 +280,6 @@ def _np_con_membership(con_membership: NDArray[np.int32], index: int | np.int32)
     """Return the constraint ids containing item `index` from the packed membership array (a view, no copy)."""
     i = 2 * int(index)  # a python int indexes faster than a numpy scalar
     return con_membership[con_membership[i] : con_membership[i + 1]]
-
-
-@lazy_njit("int32(int32[:])", inline="always", is_inline_only=True, fastmath=True, cache=True)
-def _np_largest_con_index(con_indices: NDArray[np.int32]) -> np.int32:
-    """Return the largest index referenced in con_indices array, or -1 when every segment is empty."""
-    m = np.int32(con_indices[0] // 2)
-    largest = np.int32(-1)
-    for i in range(m):
-        con_indices_i = _np_con_indices(con_indices, np.int32(i))
-        if con_indices_i.shape[0] == 0:
-            # an empty segment has no [-1] to read; Constraint rejects empty sets, so only
-            # directly built packed arrays reach this
-            continue
-        if con_indices_i[-1] > largest:  # indices are sorted small-to-large for each constraint, so [-1] is the largest
-            largest = con_indices_i[-1]
-
-    return largest
 
 
 @lazy_njit("int32(int32[:,:])", inline="always", is_inline_only=False, fastmath=True, cache=True)

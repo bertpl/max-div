@@ -59,8 +59,6 @@ class InitMostFeasible(InitializationStrategy):
 
     def get_next_samples(self, state: SolverState, k_remaining: int | np.int32) -> NDArray[np.int32]:
         if state.n_selected != 0:
-            # The pipeline decides over the whole selection at once, and reads the constraint
-            # bounds as problem-level values -- which they only are while nothing is selected.
             raise RuntimeError("InitMostFeasible produces the full selection in one batch, so it needs an empty state.")
         if not state.has_constraints:
             raise ValueError(
@@ -69,9 +67,9 @@ class InitMostFeasible(InitializationStrategy):
             )
 
         result = find_feasible(
-            con_values=state.con_values,
-            con_indices=state.con_indices,
-            con_weights=state.con_weights,
+            con_values=state.packed_constraints.con_bounds,
+            con_indices=state.packed_constraints.con_indices,
+            con_weights=state.packed_constraints.con_weights,
             n=int(state.n),
             k=int(state.k),
             seed=int(self._seed),
