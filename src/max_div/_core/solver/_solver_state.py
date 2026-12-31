@@ -75,10 +75,9 @@ class SolverState:
         primary_objective: DiversityObjective,
         distance_store: DistanceStore | None,
         score_generator: ScoreGenerator,
-        selected: NDArray[np.bool],
         packed_constraints: PackedConstraints,
     ) -> None:
-        """Initialize the SolverState.  The constructor is not intended to be used directly, instead use new().
+        """Initialize the SolverState with an empty selection.  Not intended to be used directly, instead use new().
 
         Problem Dimensions:
 
@@ -102,9 +101,6 @@ class SolverState:
                 the primary objective has several specs; read only by the farthest-point
                 initialization when it draws several items per pass over the dataset.
             score_generator: (ScoreGenerator) score generator to compute scores for current state
-            selected: (np.ndarray[np.bool]) selection mask over the n items. It must be all False, because the
-                constructor copies the initial `con_values` from the bounds in `packed_constraints`, and those
-                bounds are correct remaining counts only while no item is selected.
             packed_constraints: the problem's constraints as read-only arrays.
         """
         self._n = n  # READ-ONLY
@@ -121,14 +117,13 @@ class SolverState:
         self._score: Score | None = None
         self._score_dirty: bool = False  # when True, _score is stale and recomputed on next 'score' read
 
-        # selection
-        self._selected = selected
-        self._n_selected: np.int32 = np.int32(selected.sum())
+        # selection -- starts empty, because _con_values starts as the bounds that hold while no item is selected
+        self._selected = np.zeros(n, dtype=np.bool)
+        self._n_selected: np.int32 = np.int32(0)
         # The same selection as an ascending index list, kept in step with the mask above.  The
         # ascending order is load-bearing: candidates are drawn from this list *by position*, so a
         # different order selects different items.
-        self._selected_indices = np.empty(len(selected), dtype=np.int32)
-        self._selected_indices[: self._n_selected] = np.flatnonzero(selected)
+        self._selected_indices = np.empty(n, dtype=np.int32)
 
         # constraints
         self._packed_constraints = packed_constraints  # READ-ONLY
@@ -608,9 +603,6 @@ class SolverState:
         }
         contribution_trackers = DiversityContributionTrackers.for_specs(bindings.tracker_specs, stores_by_distance_spec)
 
-        # --- selection --------------------------
-        selected = np.full(n_np, False, dtype=np.bool)
-
         # --- score generator --------------------
         score_generator = ScoreGenerator(
             n=n_np,
@@ -636,7 +628,6 @@ class SolverState:
                 else None
             ),
             score_generator=score_generator,
-            selected=selected,
             packed_constraints=PackedConstraints.new(constraints, n),
         )
 
