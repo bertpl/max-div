@@ -64,7 +64,7 @@ def select_items_to_add_with_p(
 
     Args:
         state: (SolverState) The current solver state containing selected items and other relevant information.
-        candidates: (NDArray[np.int32]) array of candidate item indices to choose from
+        candidates: (NDArray[np.int32]) array of candidate item indices to choose from, in ascending order
             (must be a subset of not-selected items; must be of size>=k)
         p: (NDArray[np.float32]) sampling probabilities, one per candidate.
         k: (int) number of items to add to the selection.
@@ -74,8 +74,9 @@ def select_items_to_add_with_p(
     Returns:
         list of np.int32 indices of the items to be added to the selection (unique values, unsorted).
     """
-    if (not state.has_constraints) or ignore_constraints:
-        # UNCONSTRAINED
+    packed_constraints = state.packed_constraints
+    if packed_constraints.con_membership is None or ignore_constraints:
+        # UNCONSTRAINED: a problem without constraints has no con_membership
         return choice(
             values=candidates,
             k=np.int32(k),
@@ -93,7 +94,8 @@ def select_items_to_add_with_p(
             p=p,
             rng_state=rng_state,
             con_values=state.con_values,
-            con_indices=state.packed_constraints.con_indices,
+            con_indices=packed_constraints.con_indices,
+            con_membership=packed_constraints.con_membership,
             eager=False,
             k_context=state.k - state.n_selected,
         )
@@ -110,7 +112,8 @@ def select_items_to_add(
     """Select k items from 'candidates' to be added to the provided SolverState.
 
     Build the probabilities once and draw once; `build_add_probabilities` and `select_items_to_add_with_p`
-    document the two halves and their arguments.  Candidates must be a subset of the not-selected items.
+    document the two halves and their arguments.  Candidates must be a subset of the not-selected items,
+    in ascending order.
 
     Returns:
         list of np.int32 indices of the items to be added to the selection (unique values, unsorted).
