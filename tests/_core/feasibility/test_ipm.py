@@ -38,8 +38,8 @@ def _random_instance(seed: int) -> tuple[int, int, list[Constraint]]:
 def _grid_instance() -> tuple[int, int, list[Constraint]]:
     """Return an instance that selects cells of a square grid, with a minimum count per row and per column.
 
-    Its cells are interchangeable.  With this many constraints, the position of an array in memory can change the last
-    bits of a Cholesky solve on macOS.
+    With this many constraints, the position of an array in memory can change the last bits of a Cholesky solve on
+    macOS.
     """
     n_rows, n, k = 20, 400, 65
     cell_rows, cell_columns = np.divmod(np.arange(n), n_rows)
@@ -245,8 +245,8 @@ def test_iteration_cap_reports_unconverged(monkeypatch):
 def test_equal_calls_give_bit_identical_results():
     """Equal calls return the same bits, wherever their arrays sit in memory.
 
-    The last bits can decide which of several interchangeable items a solve selects. The "Reproducibility" section in
-    the docstring of the `ipm` module gives the rules that keep them equal.
+    The last bits of a result can decide which of several interchangeable items a solve selects.  The "Reproducibility"
+    section in the docstring of the `ipm` module gives the rules that keep the results bit-identical.
     """
     # --- arrange ----------------------
     n, k, cons = _grid_instance()
@@ -276,30 +276,30 @@ def test_cholesky_solves_work_in_place_on_page_aligned_arrays(monkeypatch):
     from max_div._core.feasibility import ipm
 
     cho_factor, cho_solve = ipm.cho_factor, ipm.cho_solve
-    calls = []
+    array_pairs = []
 
-    def _recorded_cho_factor(matrix, **kwargs):
+    def _recording_cho_factor(matrix, **kwargs):
         """Call `cho_factor`, and record its input and output array."""
         factor = cho_factor(matrix, **kwargs)
-        calls.append((matrix, factor[0]))
+        array_pairs.append((matrix, factor[0]))
         return factor
 
-    def _recorded_cho_solve(factor, rhs, **kwargs):
+    def _recording_cho_solve(factor, rhs, **kwargs):
         """Call `cho_solve`, and record its input and output array."""
         solution = cho_solve(factor, rhs, **kwargs)
-        calls.append((rhs, solution))
+        array_pairs.append((rhs, solution))
         return solution
 
-    monkeypatch.setattr(ipm, "cho_factor", _recorded_cho_factor)
-    monkeypatch.setattr(ipm, "cho_solve", _recorded_cho_solve)
+    monkeypatch.setattr(ipm, "cho_factor", _recording_cho_factor)
+    monkeypatch.setattr(ipm, "cho_solve", _recording_cho_solve)
     n, k, cons = _grid_instance()
 
     # --- act --------------------------
     _solve(n, k, cons, np.ones(len(cons)), np.zeros(len(cons)))
 
     # --- assert -----------------------
-    assert calls
-    for given_array, returned_array in calls:
+    assert array_pairs
+    for given_array, returned_array in array_pairs:
         assert given_array.ctypes.data % mmap.PAGESIZE == 0
         assert returned_array.ctypes.data == given_array.ctypes.data
 

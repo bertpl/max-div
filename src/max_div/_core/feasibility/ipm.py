@@ -27,8 +27,8 @@ Cholesky.
 
 Reproducibility: equal inputs must give bit-identical results, because a solve with a fixed seed
 must return the same selection every time.  Items that are interchangeable under the constraints
-have equal marginals, so a difference of 1e-15 is enough to change which of them
-`deterministic_round` selects.
+have equal marginals, so a difference of 1e-15 in a marginal is enough to change which of these
+items `deterministic_round` (see `rounding.py`) selects.
 
 The linear algebra libraries behind numpy and scipy don't guarantee bit-identical results: the last
 bits of a result can depend on where its arrays sit in memory, which differs from call to call.
@@ -189,8 +189,8 @@ def solve_relaxation(
     b = np.concatenate([con_min.astype(np.float64), con_max.astype(np.float64), [float(k)]])
     # Norms and dot products in this function are sums, not `np.linalg.norm` or `@`, for bit-identical
     # results: see "Reproducibility" in the module docstring.
-    b_norm = 1.0 + float(np.sqrt((b * b).sum()))
-    c_norm = 2.0 + float(np.sqrt((c * c).sum()))
+    b_scale = 1.0 + float(np.sqrt((b * b).sum()))
+    c_scale = 2.0 + float(np.sqrt((c * c).sum()))
     has_ub = np.zeros(big_n, dtype=np.bool_)
     has_ub[i_x] = True  # only the selection block is boxed above (by 1)
 
@@ -219,7 +219,8 @@ def solve_relaxation(
     y = np.zeros(2 * m + 1)  # duals of the equality rows
 
     # This array is page-aligned for reproducible results, and in Fortran order so that `cho_factor` can
-    # overwrite it without a copy: see "Reproducibility" in the module docstring.  Every iteration fills it again.
+    # overwrite it without a copy: see "Reproducibility" in the module docstring.  `cho_factor` destroys the
+    # contents of the array, so every iteration must assign all entries again.
     s_mat = create_page_aligned_array((2 * m + 1, 2 * m + 1), order="F")
 
     iterations = 0
@@ -234,7 +235,7 @@ def solve_relaxation(
         mu = ((z * r_lo).sum() + (v * q_ub)[has_ub].sum()) / (big_n + n)
         rp_norm = np.sqrt((rp * rp).sum())
         rd_norm = np.sqrt((rd * rd).sum())
-        if mu < TOLERANCE and rp_norm / b_norm < TOLERANCE and rd_norm / c_norm < TOLERANCE:
+        if mu < TOLERANCE and rp_norm / b_scale < TOLERANCE and rd_norm / c_scale < TOLERANCE:
             converged = True
             break
 
