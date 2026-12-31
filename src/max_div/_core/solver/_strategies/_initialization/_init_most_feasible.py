@@ -59,7 +59,6 @@ class InitMostFeasible(InitializationStrategy):
 
     def get_next_samples(self, state: SolverState, k_remaining: int | np.int32) -> NDArray[np.int32]:
         if state.n_selected != 0:
-            # the pipeline decides over the whole selection at once, so it can't extend a selection
             raise RuntimeError("InitMostFeasible produces the full selection in one batch, so it needs an empty state.")
         if not state.has_constraints:
             raise ValueError(

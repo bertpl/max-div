@@ -43,7 +43,7 @@ Notes:
                   track of constraint satisfaction as sampling / solving a problem is progressing.
     - to_numpy_membership() derives the inverse mapping (item -> constraints containing it) from con_indices;
                   see its docstring for the packed layout.
-    - PackedConstraints (packed_constraints.py) bundles the arrays that stay the same during a solve
+    - PackedConstraints bundles the arrays that stay the same during a solve
 
 """
 

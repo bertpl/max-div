@@ -142,30 +142,8 @@ def test_solver_state_distance_store_raises_for_an_objective_over_several_distan
         _ = state.distance_store
 
 
-def test_solver_state_con_weights_reach_the_state():
-    """Constraint weights arrive as float64, in constraint order, and survive a copy."""
-    # --- arrange ----------------------
-    vectors = np.array([[0.0], [1.0], [2.0], [3.0], [4.0], [5.0]], dtype=np.float32)
-
-    # --- act --------------------------
-    state = SolverState.new(
-        n=vectors.shape[0],
-        data_matrix_reader=full_matrix_reader(vectors, DistanceMetric.l1_manhattan()),
-        k=3,
-        diversity_objectives=[simple_objective(DiversityMetric.geomean_separation())],
-        constraints=[
-            Constraint(int_set={0, 1, 2, 3}, min_count=1, max_count=2, weight=2.5),
-            Constraint(int_set={2, 3, 4, 5}, min_count=1, max_count=2),
-        ],
-    )
-
-    # --- assert -----------------------
-    assert state.packed_constraints.con_weights.dtype == np.float64
-    assert np.array_equal(state.packed_constraints.con_weights, [2.5, 1.0])
-
-
 def test_con_bounds_stay_the_same_while_con_values_change(new_solver_state):
-    """Adding an item changes `con_values`, which starts as a copy of the bounds that the problem gives."""
+    """Adding an item changes `con_values`, while the `con_bounds` that it was copied from stay the same."""
     # --- arrange ----------------------
     state = new_solver_state
     con_values_before = state.con_values.copy()

@@ -102,8 +102,9 @@ class SolverState:
                 the primary objective has several specs; read only by the farthest-point
                 initialization when it draws several items per pass over the dataset.
             score_generator: (ScoreGenerator) score generator to compute scores for current state
-            selected: (np.ndarray[np.bool]) array indicating which of the n items are selected; no item may be
-                selected yet, because `con_values` starts as the bounds of `packed_constraints`.
+            selected: (np.ndarray[np.bool]) selection mask over the n items, which must be all False: the counts that
+                each constraint still needs start as the bounds in `packed_constraints`, and those hold only for
+                an empty selection.
             packed_constraints: the problem's constraints as read-only arrays.
         """
         self._n = n  # READ-ONLY
@@ -131,7 +132,7 @@ class SolverState:
 
         # constraints
         self._packed_constraints = packed_constraints  # READ-ONLY
-        # min/max counts of extra samples needed on top of current selection
+        # con_values holds the min/max counts of extra samples needed on top of the current selection
         self._con_values = packed_constraints.con_bounds.copy()
 
         # snapshots — a stack, so provisional changes can nest ("Savepoint mechanics" in the class docstring)
@@ -485,12 +486,13 @@ class SolverState:
 
     @property  # not cached, since this array is expected to change
     def con_values(self) -> NDArray[np.int32]:
-        """Return how many more items each constraint needs at least and can take at most (m x 2).
+        """Return the number of items that each constraint still needs, and the number that it can still take (m x 2).
 
-        Both numbers go down by 1 for each selected item of the constraint, so a negative maximum means that the
-        selection holds too many of its items.
+        Both numbers go down by 1 for each selected item that the constraint contains. When the second number is
+        negative, the selection holds too many items of that constraint. The array is the state's own, not a copy;
+        do not modify it.
         """
-        return self._con_values  # should not be modified (!)
+        return self._con_values
 
     @property
     def selected_index_array(self) -> NDArray[np.int32]:

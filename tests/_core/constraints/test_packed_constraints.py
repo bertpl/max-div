@@ -8,22 +8,23 @@ from max_div._core.constraints import Constraint, PackedConstraints, _np_con_mem
 _N = 6
 _CONSTRAINTS = [
     Constraint(int_set={0, 1, 2}, min_count=1, max_count=2, weight=2.5),
-    Constraint(int_set={2, 4}, min_count=2, max_count=2),  # requires items 2 and 4
+    Constraint(int_set={2, 4}, min_count=2, max_count=2),  # items 2 and 4 are required
 ]
 
 
 def test_packed_constraints_new():
-    """Each array holds what the problem's constraints say, in constraint or item order."""
+    """`new` packs the bounds, items and weights per constraint, and the constraints and required flag per item."""
     # --- act --------------------------
-    packed = PackedConstraints.new(_CONSTRAINTS, n=_N)
+    packed_constraints = PackedConstraints.new(_CONSTRAINTS, n=_N)
 
     # --- assert -----------------------
-    assert packed.con_bounds.tolist() == [[1, 2], [2, 2]]
-    assert packed.con_indices.tolist() == [4, 7, 7, 9, 0, 1, 2, 2, 4]
-    assert [_np_con_membership(packed.con_membership, i).tolist() for i in range(_N)] == [[0], [0], [0, 1], [], [1], []]
-    assert packed.con_weights.dtype == np.float64
-    assert packed.con_weights.tolist() == [2.5, 1.0]
-    assert packed.is_required.tolist() == [False, False, True, False, True, False]
+    con_membership = packed_constraints.con_membership
+    assert packed_constraints.con_bounds.tolist() == [[1, 2], [2, 2]]
+    assert packed_constraints.con_indices.tolist() == [4, 7, 7, 9, 0, 1, 2, 2, 4]
+    assert [_np_con_membership(con_membership, i).tolist() for i in range(_N)] == [[0], [0], [0, 1], [], [1], []]
+    assert packed_constraints.con_weights.dtype == np.float64
+    assert packed_constraints.con_weights.tolist() == [2.5, 1.0]
+    assert packed_constraints.is_required.tolist() == [False, False, True, False, True, False]
 
 
 @pytest.mark.parametrize("field_name", [field.name for field in dataclasses.fields(PackedConstraints)])
@@ -38,23 +39,23 @@ def test_packed_constraints_arrays_are_read_only(field_name: str):
 
 
 def test_packed_constraints_without_constraints():
-    """Without constraints there is no `con_membership`, and the arrays with an entry per constraint are empty."""
+    """Without constraints, `con_membership` and `is_required` are None and the other arrays are empty."""
     # --- act --------------------------
-    packed = PackedConstraints.new([], n=_N)
+    packed_constraints = PackedConstraints.new([], n=_N)
 
     # --- assert -----------------------
-    assert packed.con_membership is None
-    assert packed.is_required is None
-    assert packed.con_bounds.shape == (0, 2)
-    assert packed.con_indices.shape == (0,)
-    assert packed.con_weights.shape == (0,)
+    assert packed_constraints.con_membership is None
+    assert packed_constraints.is_required is None
+    assert packed_constraints.con_bounds.shape == (0, 2)
+    assert packed_constraints.con_indices.shape == (0,)
+    assert packed_constraints.con_weights.shape == (0,)
 
 
 def test_packed_constraints_without_required_items():
     """`is_required` is None when no constraint needs all of its items, while `con_membership` is present."""
     # --- act --------------------------
-    packed = PackedConstraints.new(_CONSTRAINTS[:1], n=_N)
+    packed_constraints = PackedConstraints.new(_CONSTRAINTS[:1], n=_N)
 
     # --- assert -----------------------
-    assert packed.is_required is None
-    assert packed.con_membership is not None
+    assert packed_constraints.is_required is None
+    assert packed_constraints.con_membership is not None
