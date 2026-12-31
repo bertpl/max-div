@@ -2,25 +2,25 @@
 
 #### Timing Results
 
-| `k` | `n`  | `m`          | `randint_numba`                                          | `randint_constrained`<br>(eager=False) | `randint_constrained`<br>(eager=True) |
+| `k` | `n`  | `m`          | `randint`                                                | `randint_constrained`<br>(eager=False) | `randint_constrained`<br>(eager=True) |
 | --- | ---- | ------------ | -------------------------------------------------------- | -------------------------------------- | ------------------------------------- |
-| 100 | 1000 | 2            | <span style="color:#00aa00">**9.460 μsec ± 5.2%**</span> | 161.4 μsec ± 0.2%                      | 161.5 μsec ± 0.2%                     |
-| 100 | 1000 | 4            | <span style="color:#00aa00">**9.262 μsec ± 0.2%**</span> | 163.6 μsec ± 0.3%                      | 164.2 μsec ± 0.2%                     |
-| 100 | 1000 | 8            | <span style="color:#00aa00">**9.234 μsec ± 0.3%**</span> | 167.6 μsec ± 0.6%                      | 167.2 μsec ± 0.3%                     |
-| 100 | 1000 | 16           | <span style="color:#00aa00">**9.251 μsec ± 5.5%**</span> | 175.4 μsec ± 0.3%                      | 172.2 μsec ± 0.1%                     |
-| 100 | 1000 | 32           | <span style="color:#00aa00">**9.289 μsec ± 5.2%**</span> | 194.5 μsec ± 0.1%                      | 184.4 μsec ± 0.5%                     |
-| 100 | 1000 | 64           | <span style="color:#00aa00">**9.211 μsec ± 0.3%**</span> | 236.7 μsec ± 0.3%                      | 210.7 μsec ± 0.1%                     |
-| 100 | 1000 | 128          | <span style="color:#00aa00">**9.188 μsec ± 0.2%**</span> | 310.7 μsec ± 0.2%                      | 260.2 μsec ± 0.3%                     |
-| 100 | 1000 | 256          | <span style="color:#00aa00">**10.24 μsec ± 4.9%**</span> | 421.6 μsec ± 0.2%                      | 363.7 μsec ± 0.1%                     |
-| 100 | 1000 | 384          | <span style="color:#00aa00">**9.248 μsec ± 0.5%**</span> | 550.0 μsec ± 0.2%                      | 476.9 μsec ± 0.1%                     |
-| 100 | 1000 | 512          | <span style="color:#00aa00">**9.217 μsec ± 0.5%**</span> | 690.1 μsec ± 0.2%                      | 605.5 μsec ± 0.2%                     |
-| 100 | 1000 | 768          | <span style="color:#00aa00">**9.471 μsec ± 1.3%**</span> | 971.2 μsec ± 0.4%                      | 900.7 μsec ± 0.5%                     |
-| 100 | 1000 | 1024         | <span style="color:#00aa00">**9.181 μsec ± 0.6%**</span> | 1.402 msec ± 0.3%                      | 1.350 msec ± 0.4%                     |
-|     |      | **Geomean:** | <span style="color:#00aa00">**9.350 μsec ± 2.0%**</span> | 340.4 μsec ± 0.3%                      | 315.9 μsec ± 0.3%                     |
+| 100 | 1000 | 2            | <span style="color:#00aa00">**10.18 μsec ± 0.4%**</span> | 169.8 μsec ± 0.3%                      | 167.3 μsec ± 0.2%                     |
+| 100 | 1000 | 4            | <span style="color:#00aa00">**10.10 μsec ± 0.2%**</span> | 168.5 μsec ± 0.1%                      | 168.2 μsec ± 0.2%                     |
+| 100 | 1000 | 8            | <span style="color:#00aa00">**10.10 μsec ± 0.4%**</span> | 170.9 μsec ± 0.2%                      | 170.5 μsec ± 0.7%                     |
+| 100 | 1000 | 16           | <span style="color:#00aa00">**10.17 μsec ± 0.4%**</span> | 176.5 μsec ± 0.2%                      | 173.1 μsec ± 0.4%                     |
+| 100 | 1000 | 32           | <span style="color:#00aa00">**10.08 μsec ± 0.3%**</span> | 187.2 μsec ± 0.1%                      | 177.3 μsec ± 0.1%                     |
+| 100 | 1000 | 64           | <span style="color:#00aa00">**11.19 μsec ± 0.3%**</span> | 219.0 μsec ± 0.2%                      | 188.5 μsec ± 0.2%                     |
+| 100 | 1000 | 128          | <span style="color:#00aa00">**10.13 μsec ± 0.5%**</span> | 265.3 μsec ± 0.1%                      | 213.8 μsec ± 0.2%                     |
+| 100 | 1000 | 256          | <span style="color:#00aa00">**10.14 μsec ± 0.4%**</span> | 324.3 μsec ± 0.2%                      | 264.4 μsec ± 0.3%                     |
+| 100 | 1000 | 384          | <span style="color:#00aa00">**10.15 μsec ± 0.6%**</span> | 398.7 μsec ± 0.3%                      | 328.3 μsec ± 0.4%                     |
+| 100 | 1000 | 512          | <span style="color:#00aa00">**10.10 μsec ± 0.3%**</span> | 489.4 μsec ± 0.4%                      | 402.8 μsec ± 0.3%                     |
+| 100 | 1000 | 768          | <span style="color:#00aa00">**10.10 μsec ± 0.5%**</span> | 665.7 μsec ± 0.3%                      | 594.4 μsec ± 0.2%                     |
+| 100 | 1000 | 1024         | <span style="color:#00aa00">**10.11 μsec ± 0.2%**</span> | 983.8 μsec ± 0.3%                      | 940.3 μsec ± 0.4%                     |
+|     |      | **Geomean:** | <span style="color:#00aa00">**10.21 μsec ± 0.4%**</span> | 292.3 μsec ± 0.2%                      | 264.2 μsec ± 0.3%                     |
 
 #### Accuracy Results
 
-| `k` | `n`  | `m`       | `randint_numba`                             | `randint_constrained`<br>(eager=False)        | `randint_constrained`<br>(eager=True)         |
+| `k` | `n`  | `m`       | `randint`                                   | `randint_constrained`<br>(eager=False)        | `randint_constrained`<br>(eager=True)         |
 | --- | ---- | --------- | ------------------------------------------- | --------------------------------------------- | --------------------------------------------- |
 | 100 | 1000 | 2         | 0.0%                                        | <span style="color:#00aa00">**100.0%**</span> | <span style="color:#00aa00">**100.0%**</span> |
 | 100 | 1000 | 4         | 0.0%                                        | <span style="color:#00aa00">**100.0%**</span> | <span style="color:#00aa00">**100.0%**</span> |
@@ -30,8 +30,8 @@
 | 100 | 1000 | 64        | 0.0%                                        | <span style="color:#00aa00">**100.0%**</span> | <span style="color:#00aa00">**100.0%**</span> |
 | 100 | 1000 | 128       | 0.0%                                        | <span style="color:#00aa00">**100.0%**</span> | <span style="color:#00aa00">**100.0%**</span> |
 | 100 | 1000 | 256       | 0.0%                                        | 98.5%                                         | <span style="color:#00aa00">**100.0%**</span> |
-| 100 | 1000 | 384       | 0.0%                                        | 0.0%                                          | <span style="color:#00aa00">**100.0%**</span> |
-| 100 | 1000 | 512       | 0.0%                                        | 0.0%                                          | <span style="color:#00aa00">**44.0%**</span>  |
+| 100 | 1000 | 384       | 0.0%                                        | 0.5%                                          | <span style="color:#00aa00">**100.0%**</span> |
+| 100 | 1000 | 512       | 0.0%                                        | 0.0%                                          | <span style="color:#00aa00">**43.5%**</span>  |
 | 100 | 1000 | 768       | <span style="color:#00aa00">**0.0%**</span> | <span style="color:#00aa00">**0.0%**</span>   | <span style="color:#00aa00">**0.0%**</span>   |
 | 100 | 1000 | 1024      | <span style="color:#00aa00">**0.0%**</span> | <span style="color:#00aa00">**0.0%**</span>   | <span style="color:#00aa00">**0.0%**</span>   |
-|     |      | **Mean:** | 0.00%                                       | 66.54%                                        | <span style="color:#00aa00">**78.67%**</span> |
+|     |      | **Mean:** | 0.00%                                       | 66.58%                                        | <span style="color:#00aa00">**78.62%**</span> |
