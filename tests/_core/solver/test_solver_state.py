@@ -143,7 +143,7 @@ def test_solver_state_distance_store_raises_for_an_objective_over_several_distan
 
 
 def test_con_bounds_stay_the_same_while_con_values_change(new_solver_state):
-    """Adding an item changes `con_values`, while the `con_bounds` that it was copied from stay the same."""
+    """`con_values` starts as a copy of `con_bounds`, and adding an item changes only `con_values`."""
     # --- arrange ----------------------
     state = new_solver_state
     con_values_before = state.con_values.copy()

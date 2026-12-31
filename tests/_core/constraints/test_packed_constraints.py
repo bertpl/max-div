@@ -13,7 +13,7 @@ _CONSTRAINTS = [
 
 
 def test_packed_constraints_new():
-    """`new` packs the bounds, items and weights per constraint, and the constraints and required flag per item."""
+    """`new` packs each constraint's bounds, items and weight, and each item's constraints and required flag."""
     # --- act --------------------------
     packed_constraints = PackedConstraints.new(_CONSTRAINTS, n=_N)
 

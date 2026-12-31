@@ -102,9 +102,9 @@ class SolverState:
                 the primary objective has several specs; read only by the farthest-point
                 initialization when it draws several items per pass over the dataset.
             score_generator: (ScoreGenerator) score generator to compute scores for current state
-            selected: (np.ndarray[np.bool]) selection mask over the n items, which must be all False: the counts that
-                each constraint still needs start as the bounds in `packed_constraints`, and those hold only for
-                an empty selection.
+            selected: (np.ndarray[np.bool]) selection mask over the n items. It must be all False, because the
+                constructor copies the initial `con_values` from the bounds in `packed_constraints`, and those
+                bounds are correct remaining counts only while no item is selected.
             packed_constraints: the problem's constraints as read-only arrays.
         """
         self._n = n  # READ-ONLY
@@ -132,7 +132,8 @@ class SolverState:
 
         # constraints
         self._packed_constraints = packed_constraints  # READ-ONLY
-        # con_values holds the min/max counts of extra samples needed on top of the current selection
+        # The numbers of items that each constraint still needs and can still take change with the selection, so
+        # they start as a writable copy of the read-only bounds.
         self._con_values = packed_constraints.con_bounds.copy()
 
         # snapshots — a stack, so provisional changes can nest ("Savepoint mechanics" in the class docstring)
@@ -488,9 +489,9 @@ class SolverState:
     def con_values(self) -> NDArray[np.int32]:
         """Return the number of items that each constraint still needs, and the number that it can still take (m x 2).
 
-        Both numbers go down by 1 for each selected item that the constraint contains. When the second number is
-        negative, the selection holds too many items of that constraint. The array is the state's own, not a copy;
-        do not modify it.
+        Both numbers go down by 1 for each selected item that the constraint contains. When the first number is 0
+        or negative, the selection meets the minimum of that constraint; when the second number is negative, it
+        holds too many items of that constraint. The array is the state's own, not a copy; do not modify it.
         """
         return self._con_values
 
