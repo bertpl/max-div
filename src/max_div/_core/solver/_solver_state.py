@@ -538,7 +538,7 @@ class SolverState:
 
     @property
     def not_selected_index_array(self) -> NDArray[np.int32]:
-        """Return not selected indices as a numpy array of np.int32."""
+        """Return the not selected indices, ascending, as a new array."""
         return np.flatnonzero(~self._selected).astype(np.int32)
 
     @property

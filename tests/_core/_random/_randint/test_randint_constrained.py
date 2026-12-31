@@ -10,7 +10,7 @@ from max_div._core._random._randint._randint_constrained import (
     _compute_score,
     randint_constrained,
 )
-from max_div._core.constraints import Constraint, to_numpy_constraints
+from max_div._core.constraints import Constraint, to_numpy_constraints, to_numpy_membership
 
 
 # ==================================================================================================
@@ -32,6 +32,7 @@ def test_randint_constrained_basic(seed: int, eager: bool, p_mode: str) -> None:
 
     # convert to numpy format
     con_values, con_indices = to_numpy_constraints(constraints, n)
+    con_membership = to_numpy_membership(con_indices, m=len(constraints), n=n)
 
     # construct p array
     if p_mode == "random":
@@ -52,6 +53,7 @@ def test_randint_constrained_basic(seed: int, eager: bool, p_mode: str) -> None:
         k=np.int32(k),
         con_values=con_values,
         con_indices=con_indices,
+        con_membership=con_membership,
         p=p,
         rng_state=rng_state,
         eager=eager,
@@ -89,6 +91,7 @@ def test_randint_constrained_infeasible(seed: int, eager: bool, p_mode: str) -> 
 
     # convert to numpy format
     con_values, con_indices = to_numpy_constraints(constraints, n)
+    con_membership = to_numpy_membership(con_indices, m=len(constraints), n=n)
 
     # construct p array
     if p_mode == "random":
@@ -109,6 +112,7 @@ def test_randint_constrained_infeasible(seed: int, eager: bool, p_mode: str) -> 
         k=np.int32(k),
         con_values=con_values,
         con_indices=con_indices,
+        con_membership=con_membership,
         p=p,
         rng_state=rng_state,
         eager=eager,
@@ -157,6 +161,7 @@ def test_randint_constrained_k_context(k_context: int, seed: int):
 
     # convert to numpy format
     con_values, con_indices = to_numpy_constraints(constraints, n)
+    con_membership = to_numpy_membership(con_indices, m=len(constraints), n=n)
 
     # copies for later comparison
     con_values_before = con_values.copy()
@@ -169,6 +174,7 @@ def test_randint_constrained_k_context(k_context: int, seed: int):
         k=np.int32(k),
         con_values=con_values,
         con_indices=con_indices,
+        con_membership=con_membership,
         p=p,
         rng_state=rng_state,
         eager=False,
@@ -212,6 +218,7 @@ def test_randint_constrained_i_forbidden_validation(k, n, n_forbidden, expected_
 
     # convert to numpy format
     con_values, con_indices = to_numpy_constraints(constraints, n)
+    con_membership = to_numpy_membership(con_indices, m=len(constraints), n=n)
 
     p = np.random.rand(n).astype(np.float32)
     rng_state = new_rng_state(42)
@@ -223,6 +230,7 @@ def test_randint_constrained_i_forbidden_validation(k, n, n_forbidden, expected_
         k=np.int32(k),
         con_values=con_values,
         con_indices=con_indices,
+        con_membership=con_membership,
         p=p,
         rng_state=rng_state,
         eager=False,
@@ -253,6 +261,7 @@ def test_randint_constrained_i_forbidden_priorities(min_count: int, eager: bool)
     # the group size, which a Constraint rejects, so the test writes min_count into con_values directly
     constraints = [Constraint(int_set={0, 1, 2, 3, 4}, min_count=0, max_count=10)]
     con_values, con_indices = to_numpy_constraints(constraints, n)
+    con_membership = to_numpy_membership(con_indices, m=len(constraints), n=n)
     con_values[0, 0] = min_count
 
     p = np.array([0, 0.1, 0.1, 1, 1, 0.1, 0.1, 0.0, 0.0, 0.0], dtype=np.float32)
@@ -269,6 +278,7 @@ def test_randint_constrained_i_forbidden_priorities(min_count: int, eager: bool)
         k=np.int32(k),
         con_values=con_values,
         con_indices=con_indices,
+        con_membership=con_membership,
         p=p,
         rng_state=rng_state,
         eager=eager,

@@ -80,8 +80,8 @@ def _compute_score(
 
 
 @lazy_njit(
-    f"int32[::1](int32, int32, int32[:, ::1], {READONLY_INT32_ARRAY_TYPE}, uint64[::1], float32[::1], boolean, "
-    "int32, int32[::1])",
+    f"int32[::1](int32, int32, int32[:, ::1], {READONLY_INT32_ARRAY_TYPE}, {READONLY_INT32_ARRAY_TYPE}, uint64[::1], "
+    "float32[::1], boolean, int32, int32[::1])",
     fastmath=True,
     cache=True,
 )
@@ -90,6 +90,7 @@ def randint_constrained(  # noqa: C901 — case-dispatch structure is clearer un
     k: np.int32,
     con_values: NDArray[np.int32],
     con_indices: NDArray[np.int32],
+    con_membership: NDArray[np.int32],
     rng_state: NDArray[np.uint64],
     p: NDArray[np.float32],
     eager: bool,
@@ -108,7 +109,8 @@ def randint_constrained(  # noqa: C901 — case-dispatch structure is clearer un
     * This version is numba-accelerated and uses efficient numpy-based data structures, resulting in 10-100x speedup
       compared to equivalent pure-Python implementations.
 
-    * `con_values` & `con_indices` can be obtained with `to_numpy_constraints`.
+    * `con_values` & `con_indices` can be obtained with `to_numpy_constraints`, and `con_membership` with
+      `to_numpy_membership`.
 
     *  For benchmark results, see [here](../../../../benchmarks/internal/bm_randint_constrained.md)
 
@@ -124,6 +126,7 @@ def randint_constrained(  # noqa: C901 — case-dispatch structure is clearer un
         k: number of unique samples to draw (no replacement)
         con_values: 2D array (m, 2) with min_count and max_count for each constraint              (never modified!)
         con_indices: 1D array with constraint indices in the format described in _constraints.py  (never modified!)
+        con_membership: 1D array with the constraints of each integer in `[0, n)`                 (never modified!)
         p: target probabilities for each integer in `[0, n)`; an empty array (`P_UNIFORM`) gives uniform sampling
                                                                                                   (never modified!)
         rng_state: (2-element uint64 array) state for random number generation; updated in-place.
@@ -161,7 +164,6 @@ def randint_constrained(  # noqa: C901 — case-dispatch structure is clearer un
         k_context = k
     samples = np.empty(k, dtype=np.int32)
     k_remaining = k_context
-    m = con_values.shape[0]
 
     # Make a copy of con_values to track current min/max counts
     con_values_working = con_values.copy()
@@ -169,26 +171,10 @@ def randint_constrained(  # noqa: C901 — case-dispatch structure is clearer un
     sample_idx = np.int32(0)
 
     # --- pre-process p --------------------------
-    # we construct an 'augmented p' aug_p, which is identical to p, except small entries are adjusted to be >0,
-    # avoiding issues later on when we exclude certain elements due to constraint-violation, which might otherwise
-    # cause all p-values to become zero.
     if p.size == 0:
         p_aug = np.ones(n, dtype=np.float32)
     else:
-        # determine p_max
-        p_max = np.float32(0.0)
-        for i in range(n):
-            p_max = max(p_max, p[i])
-
-        # construct p_aug by adding small value to each p
-        if p_max == 0.0:
-            # all p are zero --> uniform
-            p_aug = np.ones(n, dtype=np.float32)
-        else:
-            p_delta = np.float32(1e-12 * p_max)
-            p_aug = p.copy()
-            for i in range(n):
-                p_aug[i] += p_delta
+        p_aug = _augment_probabilities(p, _find_largest_probability(p))
 
     # --- sample ---------------------------------
     for _ in range(k):
@@ -202,13 +188,7 @@ def randint_constrained(  # noqa: C901 — case-dispatch structure is clearer un
         score = _compute_score(n, con_values_working, con_indices, already_sampled, True)
 
         # determine how much improvement we need to be able to satisfy all min_count constraints
-        total_score_needed = np.int32(0)
-        for i_con in range(m):
-            min_val = _np_con_min_value(con_values_working, np.int32(i_con))
-            if min_val > 0:
-                total_score_needed += min_val
-
-        score_threshold = np.int32((total_score_needed + k_remaining - 1) // k_remaining)  # ceil division
+        score_threshold = _compute_score_threshold(con_values_working, k_remaining)
 
         max_score = np.int32(-(2**30))
         for s in score:
@@ -247,14 +227,11 @@ def randint_constrained(  # noqa: C901 — case-dispatch structure is clearer un
         s = randint1(n=n, p=p_mod, rng_state=rng_state)
 
         # --- update stats -----------------------
-        for i_con in range(m):
-            indices = _np_con_indices(con_indices, np.int32(i_con))
-            for idx in indices:
-                if idx == s:
-                    # Decrement both min and max count for this constraint
-                    con_values_working[i_con, 0] -= 1
-                    con_values_working[i_con, 1] -= 1
-                    break
+        # decrement both the min and the max count of each constraint of the sampled integer
+        for i in range(con_membership[2 * s], con_membership[2 * s + 1]):
+            i_con = con_membership[i]
+            con_values_working[i_con, 0] -= 1
+            con_values_working[i_con, 1] -= 1
 
         samples[sample_idx] = s
         sample_idx += 1
@@ -262,3 +239,52 @@ def randint_constrained(  # noqa: C901 — case-dispatch structure is clearer un
 
     # --- done -----------------------------------
     return samples
+
+
+# ==================================================================================================
+#  Helpers, shared with choice_constrained
+# ==================================================================================================
+@lazy_njit("int32(int32[:, ::1], int32)", fastmath=True, cache=True)
+def _compute_score_threshold(con_values: NDArray[np.int32], k_remaining: np.int32) -> np.int32:
+    """Return the lowest score of the next sample with which `k_remaining` samples can still satisfy every min_count.
+
+    A sample's score is the number of min_counts that it helps to reach, so this is the total number that all
+    constraints still need, divided by `k_remaining` and rounded up. It is 0 when every min_count is satisfied.
+    """
+    total_score_needed = np.int32(0)
+    for i_con in range(con_values.shape[0]):
+        min_val = _np_con_min_value(con_values, np.int32(i_con))
+        if min_val > 0:
+            total_score_needed += min_val
+    return np.int32((total_score_needed + k_remaining - 1) // k_remaining)  # ceil division
+
+
+@lazy_njit("float32(float32[::1])", fastmath=True, cache=True)
+def _find_largest_probability(p: NDArray[np.float32]) -> np.float32:
+    """Return the largest value in `p`, which must hold no negative values.
+
+    Non-negative floats have the same order as their bits read as integers, and LLVM vectorizes the maximum over
+    integers but not over floats, which makes this about 10 times as fast.
+    """
+    p_bits = p.view(np.int32)
+    largest_bits = np.int32(0)
+    for i in range(p_bits.size):
+        largest_bits = max(largest_bits, p_bits[i])
+    return np.int32(largest_bits).view(np.float32)
+
+
+@lazy_njit("float32[::1](float32[::1], float32)", fastmath=True, cache=True)
+def _augment_probabilities(p: NDArray[np.float32], p_max: np.float32) -> NDArray[np.float32]:
+    """Return `p` with a small value added to each entry, so that no entry is 0.
+
+    The constraints exclude items from a draw, and the items that remain must not all have probability 0.
+
+    Args:
+        p: The probabilities, or part of them.
+        p_max: The largest of all probabilities, from which the small value follows. When it is 0, every entry
+            becomes 1, which gives uniform sampling.
+    """
+    if p_max == 0.0:
+        return np.ones(p.size, dtype=np.float32)
+    else:
+        return p + np.float32(1e-12 * p_max)

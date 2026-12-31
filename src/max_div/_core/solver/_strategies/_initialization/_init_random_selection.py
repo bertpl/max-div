@@ -32,13 +32,15 @@ class InitRandomSelection(InitializationStrategy):
 
     def get_next_samples(self, state: SolverState, k_remaining: int | np.int32) -> NDArray[np.int32]:
         # --- sample -----------------------------
-        if state.has_constraints and (not self.ignore_constraints):
-            # take constraints into account
+        packed_constraints = state.packed_constraints
+        if packed_constraints.con_membership is not None and (not self.ignore_constraints):
+            # take constraints into account; a problem without constraints has no con_membership
             return randint_constrained(
                 n=state.n,
                 k=state.k,
                 con_values=state.con_values,
-                con_indices=state.packed_constraints.con_indices,
+                con_indices=packed_constraints.con_indices,
+                con_membership=packed_constraints.con_membership,
                 rng_state=self._rng_state,
                 p=P_UNIFORM,
                 eager=False,

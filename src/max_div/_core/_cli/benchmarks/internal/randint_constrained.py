@@ -19,7 +19,7 @@ from max_div._core._markdown import (
 )
 from max_div._core._random import I_FORBIDDEN_NONE, P_UNIFORM, new_rng_state, randint, randint_constrained
 from max_div._core._utils import benchmark, stdout_to_file
-from max_div._core.constraints import Constraint, to_numpy_constraints
+from max_div._core.constraints import Constraint, to_numpy_constraints, to_numpy_membership
 
 from .run_settings import N_BENCHMARK, N_WARMUP, TIME_PER_RUN_SEC
 
@@ -171,12 +171,14 @@ def _benchmark(
     lst_cons = []
     lst_con_values = []
     lst_con_indices = []
+    lst_con_membership = []
     for i in range(index_range):
         cons = s.build_constraints(int(n), int(k), m, seed=424242 * i)
         con_values, con_indices = to_numpy_constraints(cons, int(n))
         lst_cons.append(cons)
         lst_con_values.append(con_values)
         lst_con_indices.append(con_indices)
+        lst_con_membership.append(to_numpy_membership(con_indices, m=len(cons), n=int(n)))
 
     p = np.zeros(0, dtype=np.float32) if p is None else p.astype(np.float32)
 
@@ -203,6 +205,7 @@ def _benchmark(
                 k=k,
                 con_values=lst_con_values[_idx],
                 con_indices=lst_con_indices[_idx],
+                con_membership=lst_con_membership[_idx],
                 p=p,
                 rng_state=rng_state,
                 eager=eager,
@@ -253,6 +256,7 @@ def _determine_precision(
                 k=np.int32(k),
                 con_values=con_values,
                 con_indices=con_indices,
+                con_membership=to_numpy_membership(con_indices, m=len(cons), n=int(n)),
                 p=p,
                 rng_state=rng_state,
                 eager=(mode == "eager"),
