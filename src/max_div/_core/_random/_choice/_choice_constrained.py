@@ -8,20 +8,20 @@ from max_div._core._random._randint._randint_constrained import (
     _find_largest_probability,
 )
 from max_div._core.constraints.constraints import (
-    _np_con_count_drawn_item,
     _np_con_indices,
     _np_con_max_value,
     _np_con_membership_compiled,
     _np_con_min_value,
+    _np_con_subtract_drawn_item,
 )
 from max_div._core.jit import READONLY_INT32_ARRAY_TYPE, lazy_njit
 
 # A constraint is unmet while it still needs items to reach its min_count. A draw visits only the members of unmet
-# constraints while they are at most this fraction of `n`; otherwise it scores all `n` items.
+# constraints while they are at most this fraction of `n`; otherwise it scores all `n` items by how much each one helps
+# to meet the constraints.
 #
 # Visiting a member takes longer than scoring an item, so visiting only the members is faster only while they are few.
-# With 10,000 and 100,000 items, each in 1 or in 10 constraints, 1/32 was the largest measured fraction at which it was
-# always faster.
+# 1/32 is the largest measured fraction at which it was faster for every measured number of items and constraints.
 _MAX_VISITED_MEMBERS_FRACTION = 1 / 32
 
 
@@ -56,11 +56,13 @@ def choice_constrained(
       - `con_indices` refers to values of the `values` array, not indices into it.
 
     A constraint is unmet while it still needs items to reach its min_count. While there are unmet constraints, and the
-    remaining draws can still meet them all, only members of unmet constraints can be drawn. A draw therefore works in
-    1 of 2 ways, which give the same item and use the same random number:
+    remaining draws can still meet them all, only members of unmet constraints can be drawn.
+
+    A draw therefore works in 1 of 2 ways, which give the same item and use the same random number:
 
       - While those members are few compared with `n`, the draw visits only them. This way is never used with `eager`.
-      - Otherwise, `randint_constrained` scores all `n` items. It then also does the remaining draws of the call.
+      - Otherwise, `randint_constrained` scores all `n` items by how much each one helps to meet the constraints. It
+        then also does the remaining draws of the call.
 
     Args:
         n: (np.int32) specify the 'encompassing range' [0, n) from which 'values' are drawn and to which
@@ -103,7 +105,7 @@ def choice_constrained(
     samples = np.empty(k, dtype=np.int32)
     n_drawn = np.int32(0)
     is_drawn = np.zeros(values.size, dtype=np.bool_)  # is_drawn[i] tells whether values[i] was drawn
-    con_values_working = con_values.copy()  # the min_count and max_count that remain after the draws so far
+    con_values_working = con_values.copy()  # each draw lowers the counts of its constraints
 
     # --- draw from members of unmet constraints -
     # with eager, only the items with the highest score can be drawn, and only randint_constrained finds those
@@ -129,7 +131,7 @@ def choice_constrained(
         samples[n_drawn] = item
         n_drawn += 1
         is_drawn[position] = True
-        _np_con_count_drawn_item(con_values_working, con_membership, item)
+        _np_con_subtract_drawn_item(con_values_working, con_membership, item)
 
     # --- draw the rest from all items -----------
     if n_drawn < k:
@@ -204,7 +206,7 @@ def _draw_member_position(
         con_indices: The items of each constraint.
         con_membership: The constraints of each item.
         is_drawn: Whether each item in `values` was drawn earlier in the same call.
-        k_remaining: The number of draws, including this one, in which every constraint must be met.
+        k_remaining: How many draws, including this one, are left to meet every constraint.
 
     Returns:
         The position in `values` of the drawn item, or -1 when no member can be drawn.
@@ -227,8 +229,10 @@ def _draw_member_position(
 
     # --- draw 1 of them -------------------------
     # randint1 picks the item at which the running float32 sum of the probabilities reaches a random value. Rounding
-    # makes that sum depend on the order of the items. With each item once and in ascending order, the sums equal those
-    # in randint_constrained, where every item that cannot be drawn has probability 0.
+    # makes that sum depend on the order of the items.
+    #
+    # With each item once and in ascending order, the sums equal those in randint_constrained, where every item that
+    # cannot be drawn has probability 0.
     positions = np.unique(positions[:n_found])
     p_aug = _augment_probabilities(p[positions], p_max)
     return positions[randint1(n=np.int32(positions.size), p=p_aug, rng_state=rng_state)]

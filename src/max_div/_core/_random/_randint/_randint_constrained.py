@@ -1,17 +1,16 @@
 """Numba-accelerated function for constrained sampling.
 
-This function is roughly equivalent with randint, but supports defining constraints via the `con_values` and
-`con_indices` parameters.
+This function is roughly equivalent with randint, but supports constraints on the integers that it draws.
 """
 
 import numpy as np
 from numpy.typing import NDArray
 
 from max_div._core.constraints.constraints import (
-    _np_con_count_drawn_item,
     _np_con_indices,
     _np_con_max_value,
     _np_con_min_value,
+    _np_con_subtract_drawn_item,
 )
 from max_div._core.jit import READONLY_INT32_ARRAY_TYPE, lazy_njit
 
@@ -232,7 +231,7 @@ def randint_constrained(  # noqa: C901 — case-dispatch structure is clearer un
         s = randint1(n=n, p=p_mod, rng_state=rng_state)
 
         # --- update stats -----------------------
-        _np_con_count_drawn_item(con_values_working, con_membership, s)
+        _np_con_subtract_drawn_item(con_values_working, con_membership, s)
         samples[sample_idx] = s
         sample_idx += 1
         k_remaining -= 1
@@ -246,11 +245,11 @@ def randint_constrained(  # noqa: C901 — case-dispatch structure is clearer un
 # ==================================================================================================
 @lazy_njit("int32(int32[:, ::1], int32)", fastmath=True, cache=True)
 def _compute_score_threshold(con_values: NDArray[np.int32], k_remaining: np.int32) -> np.int32:
-    """Return how many unsatisfied min_counts the next sample must help to reach, so that all can still be satisfied.
+    """Return how many unsatisfied min_counts the next sample must help to reach.
 
-    That is the average over the `k_remaining` samples that are left: the number of samples that each constraint still
-    needs, summed over the constraints, divided by `k_remaining` and rounded up. It is 0 when every min_count is
-    satisfied.
+    This number is the average that the remaining samples must achieve to satisfy every min_count: the total number of
+    samples that the constraints still need, divided by `k_remaining` and rounded up. The threshold is 0 when every
+    min_count is satisfied.
     """
     total_score_needed = np.int32(0)
     for i_con in range(con_values.shape[0]):

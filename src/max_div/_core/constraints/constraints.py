@@ -290,10 +290,11 @@ def _np_con_membership(con_membership: NDArray[np.int32], index: int | np.int32)
     cache=True,
 )
 def _np_con_membership_compiled(con_membership: NDArray[np.int32], index: np.int32) -> NDArray[np.int32]:
-    """Return the same as `_np_con_membership`, for compiled functions, which can't call a function that is not."""
-    start = con_membership[2 * index]
-    end = con_membership[2 * index + 1]
-    return con_membership[start:end]
+    """Return the constraint ids containing item `index` from the packed membership array (a view, no copy).
+
+    This is the counterpart of `_np_con_membership` for compiled functions, which can call only compiled functions.
+    """
+    return _np_con_indices(con_membership, index)  # the 2 arrays have the same layout, see to_numpy_membership
 
 
 @lazy_njit(
@@ -303,7 +304,9 @@ def _np_con_membership_compiled(con_membership: NDArray[np.int32], index: np.int
     fastmath=True,
     cache=True,
 )
-def _np_con_count_drawn_item(con_values: NDArray[np.int32], con_membership: NDArray[np.int32], index: np.int32) -> None:
+def _np_con_subtract_drawn_item(
+    con_values: NDArray[np.int32], con_membership: NDArray[np.int32], index: np.int32
+) -> None:
     """Lower the min_value and max_value of each constraint that contains the drawn item `index`, in place."""
     for i_con in _np_con_membership_compiled(con_membership, index):
         con_values[i_con, 0] -= 1

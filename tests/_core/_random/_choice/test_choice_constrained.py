@@ -158,7 +158,10 @@ def _assert_same_draws_as_randint_constrained(
     k_context: int,
     seed: int,
 ) -> None:
-    """Assert that `choice_constrained` draws what `randint_constrained` draws when all other items are forbidden."""
+    """Assert that `choice_constrained` gives the same items and RNG state as `randint_constrained`.
+
+    `randint_constrained` gets every item outside `values` as forbidden.
+    """
     # --- arrange ----------------------
     con_values, con_indices = to_numpy_constraints(constraints, n)
     con_membership = to_numpy_membership(con_indices, m=len(constraints), n=n)
@@ -210,13 +213,13 @@ def test_choice_constrained_draws_the_same_items_as_randint_constrained(p_mode: 
     n = int(rng.integers(320, 641))
     constraints = []
     for _ in range(rng.integers(1, 6)):
-        # most constraints get at most 8 members, so that the unmet ones together often have few enough members to
-        # visit only those
+        # most constraints get at most 8 members, so that `choice_constrained` often visits only the members of unmet
+        # constraints
         if rng.random() < 0.85:
             size = int(rng.integers(1, 9))
         else:
             size = int(rng.integers(9, n // 3))
-        # some constraints take their items from the same first 20, so that they overlap
+        # some constraints take their items from the first 20 items, so that they overlap
         if size <= 8 and rng.random() < 0.5:
             n_eligible_items = 20
         else:
@@ -247,19 +250,47 @@ def test_choice_constrained_draws_the_same_items_as_randint_constrained(p_mode: 
 @pytest.mark.parametrize(
     "constraints, excluded_items, k",
     [
-        pytest.param([Constraint({3, 7, 9}, 1, 2)], [], 1, id="1-unmet-constraint"),
-        pytest.param([Constraint({3, 7, 9}, 1, 3)], [], 4, id="all-constraints-met-halfway"),
-        pytest.param([Constraint({3, 7, 9}, 2, 3)], [], 2, id="member-drawn-earlier"),
-        pytest.param([Constraint({3, 7, 9}, 1, 1)], [3, 9], 1, id="members-not-in-values"),
-        pytest.param([Constraint({3, 7, 9}, 1, 1)], [3, 7, 9], 1, id="no-member-in-values"),
-        pytest.param([Constraint({3, 7}, 1, 1), Constraint({7, 9}, 0, 0)], [], 1, id="member-in-full-constraint"),
-        pytest.param([Constraint({3, 7}, 1, 1), Constraint({7, 9}, 1, 1)], [], 1, id="1-draw-for-2-unmet-constraints"),
-        pytest.param([Constraint({3, 7}, 1, 2), Constraint({7, 9}, 1, 2)], [], 3, id="item-in-2-unmet-constraints"),
-        pytest.param([Constraint(range(20), 1, 1)], [], 1, id="exactly-n-over-32-members"),
-        pytest.param([Constraint(range(21), 1, 1)], [], 1, id="more-than-n-over-32-members"),
+        pytest.param([Constraint(int_set={3, 7, 9}, min_count=1, max_count=2)], [], 1, id="1-unmet-constraint"),
+        pytest.param(
+            [Constraint(int_set={3, 7, 9}, min_count=1, max_count=3)], [], 4, id="all-constraints-met-halfway"
+        ),
+        pytest.param([Constraint(int_set={3, 7, 9}, min_count=2, max_count=3)], [], 2, id="member-drawn-earlier"),
+        pytest.param([Constraint(int_set={3, 7, 9}, min_count=1, max_count=1)], [3, 9], 1, id="members-not-in-values"),
+        pytest.param([Constraint(int_set={3, 7, 9}, min_count=1, max_count=1)], [3, 7, 9], 1, id="no-member-in-values"),
+        pytest.param(
+            [
+                Constraint(int_set={3, 7}, min_count=1, max_count=1),
+                Constraint(int_set={7, 9}, min_count=0, max_count=0),
+            ],
+            [],
+            1,
+            id="member-in-full-constraint",
+        ),
+        pytest.param(
+            [
+                Constraint(int_set={3, 7}, min_count=1, max_count=1),
+                Constraint(int_set={7, 9}, min_count=1, max_count=1),
+            ],
+            [],
+            1,
+            id="1-draw-for-2-unmet-constraints",
+        ),
+        pytest.param(
+            [
+                Constraint(int_set={3, 7}, min_count=1, max_count=2),
+                Constraint(int_set={7, 9}, min_count=1, max_count=2),
+            ],
+            [],
+            3,
+            id="item-in-2-unmet-constraints",
+        ),
+        pytest.param([Constraint(int_set=range(20), min_count=1, max_count=1)], [], 1, id="exactly-n-over-32-members"),
+        pytest.param(
+            [Constraint(int_set=range(21), min_count=1, max_count=1)], [], 1, id="more-than-n-over-32-members"
+        ),
     ],
 )
-def test_choice_constrained_draws_the_same_items_in_each_case(
+def test_choice_constrained_draws_the_same_items_as_randint_constrained_in_each_case(
     constraints: list[Constraint], excluded_items: list[int], k: int
 ):
     """`choice_constrained` draws what `randint_constrained` draws, for each branch that a draw can take."""
