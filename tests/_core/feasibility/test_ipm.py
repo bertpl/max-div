@@ -1,3 +1,5 @@
+import mmap
+
 import numpy as np
 import pytest
 from scipy.optimize import linprog
@@ -31,6 +33,18 @@ def _random_instance(seed: int) -> tuple[int, int, list[Constraint]]:
         hi = int(rng.integers(lo, len(int_set) + 1))
         cons.append(Constraint(int_set=int_set, min_count=lo, max_count=hi))
     return n, k, cons
+
+
+def _grid_instance() -> tuple[int, int, list[Constraint]]:
+    """Return an instance that selects cells of a square grid, with a minimum count per row and per column.
+
+    Its cells are interchangeable, and it has enough constraints for the position of an array in memory to change the
+    last bits of a Cholesky solve on macOS.
+    """
+    n_rows, n, k = 20, 400, 65
+    row, column = np.divmod(np.arange(n), n_rows)
+    int_sets = [set(np.flatnonzero(index == i).tolist()) for index in (row, column) for i in range(n_rows)]
+    return n, k, [Constraint(int_set=int_set, min_count=k // n_rows, max_count=k) for int_set in int_sets]
 
 
 def _linprog_value(n: int, k: int, cons: list[Constraint], w_lin: np.ndarray) -> float:
@@ -221,6 +235,69 @@ def test_iteration_cap_reports_unconverged(monkeypatch):
     assert sol.iterations == 1
     assert np.all(sol.marginals >= 0.0)
     assert np.all(sol.marginals <= 1.0)
+
+
+# ==================================================================================================
+#  Reproducibility
+# ==================================================================================================
+def test_equal_calls_give_bit_identical_results():
+    """Equal calls return the same bits, wherever their arrays sit in memory.
+
+    A failure means that `solve_relaxation` breaks a rule of the "Reproducibility" section in its module's docstring,
+    or that a linear algebra library needs another rule.
+    """
+    # --- arrange ----------------------
+    n, k, cons = _grid_instance()
+    w_lin, w_quad = np.ones(len(cons)), np.zeros(len(cons))
+    rng = np.random.default_rng(0)
+    arrays_kept_alive = []
+
+    # --- act --------------------------
+    results = set()
+    for _ in range(40):
+        # small arrays of varying size, which stay allocated, move the arrays of the next call in memory
+        arrays_kept_alive.extend(np.empty(size) for size in rng.integers(1, 125, size=50))
+        sol = _solve(n, k, cons, w_lin, w_quad)
+        results.add((sol.value, sol.iterations, *(a.tobytes() for a in (sol.marginals, sol.lam_min, sol.lam_max))))
+
+    # --- assert -----------------------
+    assert len(results) == 1
+
+
+def test_cholesky_solves_work_in_place_on_page_aligned_arrays(monkeypatch):
+    """The Cholesky functions get page-aligned arrays and work on them in place, not on a copy.
+
+    This test also protects the reproducibility on a platform whose library gives the same bits without these rules.
+    """
+    # --- arrange ----------------------
+    from max_div._core.feasibility import ipm
+
+    cho_factor, cho_solve = ipm.cho_factor, ipm.cho_solve
+    checks = []
+
+    def _is_in_place_on_page(given: np.ndarray, returned: np.ndarray) -> bool:
+        return given.ctypes.data % mmap.PAGESIZE == 0 and returned.ctypes.data == given.ctypes.data
+
+    def _checked_cho_factor(matrix, **kwargs):
+        factor = cho_factor(matrix, **kwargs)
+        checks.append(_is_in_place_on_page(matrix, factor[0]))
+        return factor
+
+    def _checked_cho_solve(factor, rhs, **kwargs):
+        solution = cho_solve(factor, rhs, **kwargs)
+        checks.append(_is_in_place_on_page(rhs, solution))
+        return solution
+
+    monkeypatch.setattr(ipm, "cho_factor", _checked_cho_factor)
+    monkeypatch.setattr(ipm, "cho_solve", _checked_cho_solve)
+    n, k, cons = _grid_instance()
+
+    # --- act --------------------------
+    _solve(n, k, cons, np.ones(len(cons)), np.zeros(len(cons)))
+
+    # --- assert -----------------------
+    assert checks
+    assert all(checks)
 
 
 # ==================================================================================================

@@ -10,6 +10,7 @@ from ._hash import (
 )
 from ._is_non_bool_int import is_non_bool_int
 from ._micro_benchmark import BenchmarkResult, benchmark
+from ._page_aligned_array import create_page_aligned_array
 from ._precision import ALMOST_ONE, ALMOST_ONE_F32, EPS, EPS_F32, HALF_EPS, HALF_EPS_F32
 from ._shared_memory_segment import (
     attach_shared_memory_segment,
