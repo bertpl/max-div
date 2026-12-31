@@ -26,21 +26,22 @@ iterations once per call, so control flow needs no compilation; only the O(n)/O(
 Cholesky.
 
 Reproducibility: equal inputs must give bit-identical results, because a solve with a fixed seed
-promises the same selection every time.  The linear algebra libraries behind numpy and scipy don't
-guarantee this: the last bits of a result can depend on where its arrays sit in memory, which
-differs from call to call.  Items that are interchangeable under the constraints have equal
-marginals, so a difference of 1e-15 is enough to change which of them `deterministic_round` selects.
+must return the same selection every time.  Items that are interchangeable under the constraints
+have equal marginals, so a difference of 1e-15 is enough to change which of them
+`deterministic_round` selects.
 
+The linear algebra libraries behind numpy and scipy don't guarantee bit-identical results: the last
+bits of a result can depend on where its arrays sit in memory, which differs from call to call.
 These rules keep the results bit-identical:
 
-- **The arrays that `cho_factor` and `cho_solve` work on start at a memory page**
+- **The input arrays of `cho_factor` and `cho_solve` start at a memory page**
   (`create_page_aligned_array`).  The libraries don't document which alignment is enough; a page is
-  larger than what Apple's Accelerate needs.
-- **Both functions overwrite their input.**  Otherwise scipy first copies it to an array of its own,
-  at any position.
+  larger than the alignment that Accelerate, Apple's linear algebra library, needs.
+- **`cho_factor` and `cho_solve` overwrite their input.**  Otherwise scipy first copies it to an
+  array of its own, at any position.
 - **Dot products and vector norms are written as sums:** `(a * b).sum()` and
   `np.sqrt((a * a).sum())`.  numpy computes a sum itself, and passes `a @ b` and `np.linalg.norm` on
-  to the library.
+  to a linear algebra library.
 """
 
 from dataclasses import dataclass
@@ -186,6 +187,8 @@ def solve_relaxation(
     h[i_sp] = 2.0 * w_quad
 
     b = np.concatenate([con_min.astype(np.float64), con_max.astype(np.float64), [float(k)]])
+    # Norms and dot products in this function are sums, not `np.linalg.norm` or `@`, for bit-identical
+    # results: see "Reproducibility" in the module docstring.
     b_norm = 1.0 + float(np.sqrt((b * b).sum()))
     c_norm = 2.0 + float(np.sqrt((c * c).sum()))
     has_ub = np.zeros(big_n, dtype=np.bool_)
@@ -215,8 +218,8 @@ def solve_relaxation(
     q_ub = np.where(has_ub, 1.0, 0.0)  # duals of the upper bounds (x <= 1)
     y = np.zeros(2 * m + 1)  # duals of the equality rows
 
-    # Page-aligned and in Fortran order, so that `cho_factor` can work on this array itself: see
-    # "Reproducibility" in the module docstring.  Every iteration fills it again.
+    # This array is page-aligned for reproducible results, and in Fortran order so that `cho_factor` can
+    # overwrite it without a copy: see "Reproducibility" in the module docstring.  Every iteration fills it again.
     s_mat = create_page_aligned_array((2 * m + 1, 2 * m + 1), order="F")
 
     iterations = 0
@@ -250,7 +253,8 @@ def solve_relaxation(
         s_mat[2 * m, m : 2 * m] = a_dx
         s_mat[2 * m, 2 * m] = dx.sum()
         s_mat[np.diag_indices_from(s_mat)] += REGULARIZATION * (1.0 + np.abs(np.diag(s_mat)))
-        # `overwrite_a` is needed for reproducible results, not for speed: without it, scipy copies the matrix
+        # `overwrite_a` is needed for reproducible results, not for speed: without it, scipy works on a copy of
+        # the matrix, which can be at any position in memory
         factor = cho_factor(s_mat, lower=True, overwrite_a=True, check_finite=False)
 
         def solve_newton(  # bind the iteration's state at definition time (B023)
@@ -274,7 +278,7 @@ def solve_relaxation(
             variable step and the eliminated steps in order.
             """
             rhs_d = -rd + rc_lo / z - np.where(has_ub, (rc_ub - q_ub * ru) / v, 0.0)
-            # page-aligned and overwritten for reproducible results, like the matrix
+            # `rhs_y` is page-aligned and overwritten for reproducible results, like `s_mat`
             rhs_y = create_page_aligned_array((2 * m + 1,))
             rhs_y[:] = rp - m_dot(d * rhs_d)
             dy = cho_solve(factor, rhs_y, overwrite_b=True, check_finite=False)

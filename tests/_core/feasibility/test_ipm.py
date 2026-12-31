@@ -38,12 +38,14 @@ def _random_instance(seed: int) -> tuple[int, int, list[Constraint]]:
 def _grid_instance() -> tuple[int, int, list[Constraint]]:
     """Return an instance that selects cells of a square grid, with a minimum count per row and per column.
 
-    Its cells are interchangeable, and it has enough constraints for the position of an array in memory to change the
-    last bits of a Cholesky solve on macOS.
+    Its cells are interchangeable.  With this many constraints, the position of an array in memory can change the last
+    bits of a Cholesky solve on macOS.
     """
     n_rows, n, k = 20, 400, 65
-    row, column = np.divmod(np.arange(n), n_rows)
-    int_sets = [set(np.flatnonzero(index == i).tolist()) for index in (row, column) for i in range(n_rows)]
+    cell_rows, cell_columns = np.divmod(np.arange(n), n_rows)
+    int_sets = [
+        set(np.flatnonzero(indices == i).tolist()) for indices in (cell_rows, cell_columns) for i in range(n_rows)
+    ]
     return n, k, [Constraint(int_set=int_set, min_count=k // n_rows, max_count=k) for int_set in int_sets]
 
 
@@ -243,8 +245,8 @@ def test_iteration_cap_reports_unconverged(monkeypatch):
 def test_equal_calls_give_bit_identical_results():
     """Equal calls return the same bits, wherever their arrays sit in memory.
 
-    A failure means that `solve_relaxation` breaks a rule of the "Reproducibility" section in its module's docstring,
-    or that a linear algebra library needs another rule.
+    The last bits can decide which of several interchangeable items a solve selects. The "Reproducibility" section in
+    the docstring of the `ipm` module gives the rules that keep them equal.
     """
     # --- arrange ----------------------
     n, k, cons = _grid_instance()
@@ -265,39 +267,41 @@ def test_equal_calls_give_bit_identical_results():
 
 
 def test_cholesky_solves_work_in_place_on_page_aligned_arrays(monkeypatch):
-    """The Cholesky functions get page-aligned arrays and work on them in place, not on a copy.
+    """The Cholesky functions get page-aligned arrays and work on them in place.
 
-    This test also protects the reproducibility on a platform whose library gives the same bits without these rules.
+    Some linear algebra libraries give the same bits for every array position.  With such a library, comparing results
+    can't detect a missing alignment or a copy, so this test checks the arrays themselves.
     """
     # --- arrange ----------------------
     from max_div._core.feasibility import ipm
 
     cho_factor, cho_solve = ipm.cho_factor, ipm.cho_solve
-    checks = []
+    calls = []
 
-    def _is_in_place_on_page(given: np.ndarray, returned: np.ndarray) -> bool:
-        return given.ctypes.data % mmap.PAGESIZE == 0 and returned.ctypes.data == given.ctypes.data
-
-    def _checked_cho_factor(matrix, **kwargs):
+    def _recorded_cho_factor(matrix, **kwargs):
+        """Call `cho_factor`, and record its input and output array."""
         factor = cho_factor(matrix, **kwargs)
-        checks.append(_is_in_place_on_page(matrix, factor[0]))
+        calls.append((matrix, factor[0]))
         return factor
 
-    def _checked_cho_solve(factor, rhs, **kwargs):
+    def _recorded_cho_solve(factor, rhs, **kwargs):
+        """Call `cho_solve`, and record its input and output array."""
         solution = cho_solve(factor, rhs, **kwargs)
-        checks.append(_is_in_place_on_page(rhs, solution))
+        calls.append((rhs, solution))
         return solution
 
-    monkeypatch.setattr(ipm, "cho_factor", _checked_cho_factor)
-    monkeypatch.setattr(ipm, "cho_solve", _checked_cho_solve)
+    monkeypatch.setattr(ipm, "cho_factor", _recorded_cho_factor)
+    monkeypatch.setattr(ipm, "cho_solve", _recorded_cho_solve)
     n, k, cons = _grid_instance()
 
     # --- act --------------------------
     _solve(n, k, cons, np.ones(len(cons)), np.zeros(len(cons)))
 
     # --- assert -----------------------
-    assert checks
-    assert all(checks)
+    assert calls
+    for given_array, returned_array in calls:
+        assert given_array.ctypes.data % mmap.PAGESIZE == 0
+        assert returned_array.ctypes.data == given_array.ctypes.data
 
 
 # ==================================================================================================
