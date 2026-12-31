@@ -8,24 +8,24 @@ Varying n & k with 10 non-overlapping constraints spanning equal portions of the
 
 | `k` | `n`  | `m`          | `randint`                                                | `randint_constrained`<br>(eager=False) | `randint_constrained`<br>(eager=True) |
 | --- | ---- | ------------ | -------------------------------------------------------- | -------------------------------------- | ------------------------------------- |
-| 2   | 10   | 10           | <span style="color:#00aa00">**571.4 nsec ± 0.3%**</span> | 1.621 μsec ± 0.2%                      | 1.624 μsec ± 0.2%                     |
-| 4   | 10   | 10           | <span style="color:#00aa00">**611.4 nsec ± 0.3%**</span> | 2.069 μsec ± 0.4%                      | 2.085 μsec ± 0.8%                     |
-| 8   | 10   | 10           | <span style="color:#00aa00">**617.8 nsec ± 0.2%**</span> | 3.052 μsec ± 0.4%                      | 3.084 μsec ± 0.3%                     |
-| 2   | 100  | 10           | <span style="color:#00aa00">**593.6 nsec ± 0.4%**</span> | 1.942 μsec ± 0.1%                      | 1.952 μsec ± 0.2%                     |
-| 4   | 100  | 10           | <span style="color:#00aa00">**609.7 nsec ± 0.1%**</span> | 2.727 μsec ± 0.1%                      | 2.767 μsec ± 0.2%                     |
-| 8   | 100  | 10           | <span style="color:#00aa00">**620.9 nsec ± 0.4%**</span> | 4.642 μsec ± 0.2%                      | 4.513 μsec ± 0.4%                     |
-| 16  | 100  | 10           | <span style="color:#00aa00">**636.5 nsec ± 0.3%**</span> | 8.125 μsec ± 0.2%                      | 8.202 μsec ± 0.1%                     |
-| 32  | 100  | 10           | <span style="color:#00aa00">**694.5 nsec ± 0.1%**</span> | 15.59 μsec ± 0.1%                      | 15.66 μsec ± 0.1%                     |
-| 64  | 100  | 10           | <span style="color:#00aa00">**788.7 nsec ± 0.2%**</span> | 30.16 μsec ± 0.1%                      | 29.53 μsec ± 0.3%                     |
-| 2   | 1000 | 10           | <span style="color:#00aa00">**850.9 nsec ± 2.2%**</span> | 4.490 μsec ± 0.2%                      | 4.683 μsec ± 1.0%                     |
-| 4   | 1000 | 10           | <span style="color:#00aa00">**896.8 nsec ± 1.5%**</span> | 8.306 μsec ± 0.9%                      | 8.335 μsec ± 0.6%                     |
-| 8   | 1000 | 10           | <span style="color:#00aa00">**915.1 nsec ± 0.6%**</span> | 15.78 μsec ± 0.1%                      | 15.78 μsec ± 0.2%                     |
-| 16  | 1000 | 10           | <span style="color:#00aa00">**652.9 nsec ± 0.5%**</span> | 30.87 μsec ± 0.2%                      | 30.93 μsec ± 0.1%                     |
-| 32  | 1000 | 10           | <span style="color:#00aa00">**724.9 nsec ± 0.4%**</span> | 60.81 μsec ± 0.1%                      | 60.77 μsec ± 0.1%                     |
-| 64  | 1000 | 10           | <span style="color:#00aa00">**736.3 nsec ± 0.4%**</span> | 124.5 μsec ± 0.1%                      | 124.3 μsec ± 0.1%                     |
-| 128 | 1000 | 10           | <span style="color:#00aa00">**819.6 nsec ± 0.9%**</span> | 255.2 μsec ± 0.3%                      | 255.7 μsec ± 0.2%                     |
-| 256 | 1000 | 10           | <span style="color:#00aa00">**987.9 nsec ± 0.3%**</span> | 523.3 μsec ± 0.2%                      | 522.6 μsec ± 0.2%                     |
-|     |      | **Geomean:** | <span style="color:#00aa00">**714.9 nsec ± 0.5%**</span> | 13.56 μsec ± 0.2%                      | 13.60 μsec ± 0.3%                     |
+| 2   | 10   | 10           | <span style="color:#00aa00">**573.8 nsec ± 0.4%**</span> | 1.725 μsec ± 0.2%                      | 1.585 μsec ± 0.3%                     |
+| 4   | 10   | 10           | <span style="color:#00aa00">**574.4 nsec ± 0.4%**</span> | 2.052 μsec ± 0.1%                      | 1.997 μsec ± 0.1%                     |
+| 8   | 10   | 10           | <span style="color:#00aa00">**603.0 nsec ± 0.3%**</span> | 3.046 μsec ± 0.2%                      | 3.059 μsec ± 0.2%                     |
+| 2   | 100  | 10           | <span style="color:#00aa00">**583.9 nsec ± 0.4%**</span> | 1.928 μsec ± 0.4%                      | 1.972 μsec ± 0.2%                     |
+| 4   | 100  | 10           | <span style="color:#00aa00">**594.2 nsec ± 0.5%**</span> | 2.701 μsec ± 0.2%                      | 2.734 μsec ± 0.1%                     |
+| 8   | 100  | 10           | <span style="color:#00aa00">**582.0 nsec ± 0.3%**</span> | 4.552 μsec ± 0.2%                      | 4.483 μsec ± 0.2%                     |
+| 16  | 100  | 10           | <span style="color:#00aa00">**618.1 nsec ± 0.5%**</span> | 7.903 μsec ± 0.1%                      | 7.849 μsec ± 0.2%                     |
+| 32  | 100  | 10           | <span style="color:#00aa00">**646.6 nsec ± 0.5%**</span> | 15.02 μsec ± 0.2%                      | 15.02 μsec ± 0.1%                     |
+| 64  | 100  | 10           | <span style="color:#00aa00">**695.4 nsec ± 0.3%**</span> | 29.52 μsec ± 0.1%                      | 29.51 μsec ± 0.2%                     |
+| 2   | 1000 | 10           | <span style="color:#00aa00">**813.5 nsec ± 0.3%**</span> | 4.534 μsec ± 0.2%                      | 4.520 μsec ± 0.3%                     |
+| 4   | 1000 | 10           | <span style="color:#00aa00">**848.8 nsec ± 0.4%**</span> | 7.983 μsec ± 0.2%                      | 7.938 μsec ± 0.7%                     |
+| 8   | 1000 | 10           | <span style="color:#00aa00">**892.8 nsec ± 0.3%**</span> | 15.17 μsec ± 0.2%                      | 15.07 μsec ± 0.3%                     |
+| 16  | 1000 | 10           | <span style="color:#00aa00">**644.0 nsec ± 0.5%**</span> | 29.32 μsec ± 0.4%                      | 29.23 μsec ± 0.4%                     |
+| 32  | 1000 | 10           | <span style="color:#00aa00">**663.8 nsec ± 0.2%**</span> | 57.16 μsec ± 1.0%                      | 57.25 μsec ± 0.9%                     |
+| 64  | 1000 | 10           | <span style="color:#00aa00">**697.5 nsec ± 0.3%**</span> | 117.5 μsec ± 0.5%                      | 117.1 μsec ± 0.8%                     |
+| 128 | 1000 | 10           | <span style="color:#00aa00">**786.1 nsec ± 0.3%**</span> | 245.6 μsec ± 0.6%                      | 243.6 μsec ± 0.4%                     |
+| 256 | 1000 | 10           | <span style="color:#00aa00">**962.2 nsec ± 0.2%**</span> | 507.0 μsec ± 2.0%                      | 500.2 μsec ± 0.5%                     |
+|     |      | **Geomean:** | <span style="color:#00aa00">**683.5 nsec ± 0.3%**</span> | 13.26 μsec ± 0.4%                      | 13.15 μsec ± 0.3%                     |
 
 #### Accuracy Results
 
